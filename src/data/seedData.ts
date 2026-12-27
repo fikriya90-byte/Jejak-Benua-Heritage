@@ -667,6 +667,12 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   enableAiLensTab: true,
   enableLabTab: true,
   enableDonationTab: true,
+  customFontDisplay: 'Newsreader',
+  customFontSans: 'IBM Plex Sans',
+  customPrimaryColorLight: '#16483C',
+  customPrimaryColorDark: '#67BEA6',
+  customCanvasLight: '#F4EFE3',
+  customCanvasDark: '#0E1311',
   updatedAt: '2026-12-27T00:00:00Z',
 };
 

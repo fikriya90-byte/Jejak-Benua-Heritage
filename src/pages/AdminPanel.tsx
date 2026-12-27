@@ -121,7 +121,7 @@ type AdminTab =
   | 'cms'
   | 'sync';
 
-type CmsSection = 'identitas' | 'beranda' | 'visual' | 'halaman' | 'tentang' | 'preset';
+type CmsSection = 'identitas' | 'beranda' | 'visual' | 'tema' | 'halaman' | 'tentang' | 'preset';
 
 type SettingsImageField =
   | 'siteLogoUrl'
@@ -1960,10 +1960,11 @@ export function AdminPanel({
                 ['identitas', 'Identitas & Footer'],
                 ['beranda', 'Beranda'],
                 ['visual', 'Foto & Banner'],
+                ['tema', 'Warna & Font Tema'],
                 ['halaman', 'Halaman Publik'],
                 ['tentang', 'Tentang'],
                 ['preset', 'Preset Lensa'],
-              ] as [CmsSection, string][]
+              ] as [CmsSection | 'tema', string][]
             ).map(([key, label]) => (
               <button
                 key={key}
@@ -2236,6 +2237,137 @@ export function AdminPanel({
                         </div>
                       );
                     })}
+                  </div>
+                </div>
+              )}
+
+              {cmsSection === 'tema' && (
+                <div className="space-y-6 border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-6">
+                  <div>
+                    <h3 className="font-serif text-xl font-normal text-[var(--text-primary)]">Pengaturan Tema, Font &amp; Warna</h3>
+                    <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+                      Ubah tipografi dan skema warna utama situs secara langsung tanpa mengubah kode. Perubahan berlaku instan setelah disimpan.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <label className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                        Font Judul (Heading / Serif Klasik)
+                      </label>
+                      <select
+                        value={settingsDraft.customFontDisplay || 'Newsreader'}
+                        onChange={(e) => setSettingsDraft((s) => ({ ...s, customFontDisplay: e.target.value }))}
+                        className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-[13.5px]"
+                      >
+                        <option value="Newsreader">Newsreader (Serif Klasik)</option>
+                        <option value="Lora">Lora (Serif Buku)</option>
+                        <option value="Playfair Display">Playfair Display (Serif Elegan)</option>
+                        <option value="Merriweather">Merriweather (Serif Tebal)</option>
+                        <option value="Cormorant Garamond">Cormorant Garamond (Serif Mewah)</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                        Font Paragraf &amp; Tombol (Sans-Serif)
+                      </label>
+                      <select
+                        value={settingsDraft.customFontSans || 'IBM Plex Sans'}
+                        onChange={(e) => setSettingsDraft((s) => ({ ...s, customFontSans: e.target.value }))}
+                        className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-[13.5px]"
+                      >
+                        <option value="IBM Plex Sans">IBM Plex Sans (Bersih &amp; Terbaca)</option>
+                        <option value="Plus Jakarta Sans">Plus Jakarta Sans (Modern &amp; Geometris)</option>
+                        <option value="Inter">Inter (Standar Antarmuka)</option>
+                        <option value="Manrope">Manrope (Proporsional Halus)</option>
+                        <option value="Public Sans">Public Sans (Institusional Resmi)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-5 border-t border-[var(--border-divider)] pt-5 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <label className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                        Warna Utama (Primary / Tombol Light Mode)
+                      </label>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="color"
+                          value={settingsDraft.customPrimaryColorLight || '#16483C'}
+                          onChange={(e) => setSettingsDraft((s) => ({ ...s, customPrimaryColorLight: e.target.value }))}
+                          className="h-10 w-16 cursor-pointer rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-1"
+                        />
+                        <input
+                          type="text"
+                          value={settingsDraft.customPrimaryColorLight || '#16483C'}
+                          onChange={(e) => setSettingsDraft((s) => ({ ...s, customPrimaryColorLight: e.target.value }))}
+                          className="flex-1 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[13px]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                        Warna Utama (Primary / Tombol Dark Mode)
+                      </label>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="color"
+                          value={settingsDraft.customPrimaryColorDark || '#67BEA6'}
+                          onChange={(e) => setSettingsDraft((s) => ({ ...s, customPrimaryColorDark: e.target.value }))}
+                          className="h-10 w-16 cursor-pointer rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-1"
+                        />
+                        <input
+                          type="text"
+                          value={settingsDraft.customPrimaryColorDark || '#67BEA6'}
+                          onChange={(e) => setSettingsDraft((s) => ({ ...s, customPrimaryColorDark: e.target.value }))}
+                          className="flex-1 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[13px]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-5 border-t border-[var(--border-divider)] pt-5 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <label className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                        Warna Latar Kanvas (Mode Terang)
+                      </label>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="color"
+                          value={settingsDraft.customCanvasLight || '#F4EFE3'}
+                          onChange={(e) => setSettingsDraft((s) => ({ ...s, customCanvasLight: e.target.value }))}
+                          className="h-10 w-16 cursor-pointer rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-1"
+                        />
+                        <input
+                          type="text"
+                          value={settingsDraft.customCanvasLight || '#F4EFE3'}
+                          onChange={(e) => setSettingsDraft((s) => ({ ...s, customCanvasLight: e.target.value }))}
+                          className="flex-1 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[13px]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                        Warna Latar Kanvas (Mode Gelap)
+                      </label>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="color"
+                          value={settingsDraft.customCanvasDark || '#0E1311'}
+                          onChange={(e) => setSettingsDraft((s) => ({ ...s, customCanvasDark: e.target.value }))}
+                          className="h-10 w-16 cursor-pointer rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-1"
+                        />
+                        <input
+                          type="text"
+                          value={settingsDraft.customCanvasDark || '#0E1311'}
+                          onChange={(e) => setSettingsDraft((s) => ({ ...s, customCanvasDark: e.target.value }))}
+                          className="flex-1 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[13px]"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}

@@ -325,6 +325,31 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    const s = snapshot.settings;
+    const root = document.documentElement;
+    if (s.customFontDisplay) {
+      root.style.setProperty('--font-display', `"${s.customFontDisplay}", Georgia, serif`);
+      root.style.setProperty('--font-serif', `"${s.customFontDisplay}", Georgia, serif`);
+    }
+    if (s.customFontSans) {
+      root.style.setProperty('--font-sans', `"${s.customFontSans}", sans-serif`);
+    }
+    if (s.customPrimaryColorLight) {
+      root.style.setProperty('--accent-emerald', s.customPrimaryColorLight);
+      root.style.setProperty('--color-archive-accent', s.customPrimaryColorLight);
+    }
+    if (s.customPrimaryColorDark) {
+      root.style.setProperty('--accent-emerald-dark', s.customPrimaryColorDark);
+    }
+    if (s.customCanvasLight) {
+      root.style.setProperty('--bg-canvas-light', s.customCanvasLight);
+    }
+    if (s.customCanvasDark) {
+      root.style.setProperty('--bg-canvas-dark', s.customCanvasDark);
+    }
+  }, [snapshot.settings]);
+
+  useEffect(() => {
     document.documentElement.lang = lang;
     saveLanguage(lang);
   }, [lang]);

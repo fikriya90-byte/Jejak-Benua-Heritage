@@ -375,6 +375,12 @@ export interface SiteSettings {
   enableAiLensTab: boolean;
   enableLabTab: boolean;
   enableDonationTab: boolean;
+  customFontDisplay?: string;
+  customFontSans?: string;
+  customPrimaryColorLight?: string;
+  customPrimaryColorDark?: string;
+  customCanvasLight?: string;
+  customCanvasDark?: string;
   updatedAt: string;
 }
 
