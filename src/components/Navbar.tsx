@@ -292,7 +292,14 @@ export function Navbar({
                     onClick={() => handleGo('#/kontribusi')}
                     className="flex w-full cursor-pointer items-center rounded-[2px] px-2.5 py-1.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
                   >
-                    Kontribusi Info &amp; Catatan
+                    Kontribusi Info &amp; Catatan Word
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleGo('#/kabar')}
+                    className="flex w-full cursor-pointer items-center rounded-[2px] px-2.5 py-1.5 text-left text-[13px] text-[var(--accent-brass)] hover:bg-[var(--bg-surface)]"
+                  >
+                    Kirim Tulisan Kontributor
                   </button>
                   {isAdmin && (
                     <button

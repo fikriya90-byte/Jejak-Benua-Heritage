@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
+import { ContributorModal } from '../components/ContributorModal';
 import { getArticleEditorialPlate } from '../data/editorialVisuals';
 import { handleImgErrorWithFallback } from '../lib/safeUrl';
 import { HeritageRecord, Language, NewsArticle, NewsCategory, SiteSettings } from '../types/strata';
@@ -23,6 +24,7 @@ const CATEGORIES: NewsCategory[] = [
 
 export function NewsPage({ lang, articles, heritages, settings, articleId, onNavigate }: NewsPageProps) {
   const [cat, setCat] = useState<string>('');
+  const [contributorModalOpen, setContributorModalOpen] = useState(false);
   const [query, setQuery] = useState('');
 
   const published = useMemo(
@@ -158,13 +160,23 @@ export function NewsPage({ lang, articles, heritages, settings, articleId, onNav
 
   return (
     <div className="mx-auto max-w-[1000px] px-5 py-12 md:px-10 md:py-16">
-      <div className="border-b border-[var(--border-divider)] pb-6">
-        <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-          {lang === 'id' ? settings?.newsPageLabel || 'Jurnal & Dokumentasi' : 'Journal & Notes'}
-        </p>
-        <h1 className="mt-2 font-serif text-[32px] font-normal text-[var(--text-primary)] md:text-[40px]">
-          {lang === 'id' ? settings?.newsPageTitle || 'Kabar & Catatan Arsip' : 'Notes & Archive Updates'}
-        </h1>
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-divider)] pb-6">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+            {lang === 'id' ? settings?.newsPageLabel || 'Jurnal & Dokumentasi' : 'Journal & Notes'}
+          </p>
+          <h1 className="mt-2 font-serif text-[32px] font-normal text-[var(--text-primary)] md:text-[40px]">
+            {lang === 'id' ? settings?.newsPageTitle || 'Kabar & Catatan Arsip' : 'Notes & Archive Updates'}
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => setContributorModalOpen(true)}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--accent-brass)] bg-[var(--accent-brass)]/15 px-3.5 py-2 font-mono text-[12px] font-semibold text-[var(--accent-brass)] shadow-sm hover:bg-[var(--accent-brass)]/25"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>{lang === 'id' ? 'Kirim Tulisan Kontributor' : 'Submit Contribution'}</span>
+        </button>
       </div>
 
       {/* Filters */}
@@ -247,6 +259,13 @@ export function NewsPage({ lang, articles, heritages, settings, articleId, onNav
             );
           })}
         </ul>
+      )}
+
+      {contributorModalOpen && (
+        <ContributorModal
+          isOpen={contributorModalOpen}
+          onClose={() => setContributorModalOpen(false)}
+        />
       )}
     </div>
   );

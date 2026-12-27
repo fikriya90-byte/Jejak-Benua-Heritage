@@ -26,17 +26,25 @@ import {
   RotateCcw,
   Send,
   Sliders,
+  Sparkles,
   Trash2,
   Upload,
   User,
 } from 'lucide-react';
 import { AdminHeritageForm } from '../components/AdminHeritageForm';
 import { DesignationBadge, VisibilityBadge } from '../components/StatusPill';
+import { VisualCmsEditor } from '../components/VisualCmsEditor';
 import { EDITORIAL_VISUALS } from '../data/editorialVisuals';
 import { SOURCE_DOC_2020 } from '../data/seedData';
 import { compressImageFile } from '../lib/imageCompress';
 import { copyTextToClipboard, isHttpsOrDataUrl, isSafeExternalUrl } from '../lib/safeUrl';
 import { AppUser, getSupabaseProjectRef, isSupabaseConfigured } from '../lib/supabase';
+import {
+  approveSubmission,
+  fetchCmsPosts,
+  fetchPageViewStats,
+  rejectSubmission,
+} from '../services/cmsService';
 import {
   deleteAdminNotification,
   deleteAiPresetFromCloud,
@@ -83,6 +91,7 @@ import {
   uploadContributionToDrive,
   verifyDriveFolderAccess,
 } from '../services/workspaceService';
+import { CmsPost, PageViewStats } from '../types/cms';
 import {
   AdminNotificationRecord,
   AiPreset,
@@ -113,6 +122,7 @@ interface AdminPanelProps {
 
 type AdminTab =
   | 'notifikasi'
+  | 'moderasi'
   | 'heritages'
   | 'news'
   | 'aduan'
@@ -266,6 +276,13 @@ export function AdminPanel({
   // Notifications state
   const [notifications, setNotifications] = useState<AdminNotificationRecord[]>([]);
 
+  // CMS & Moderation state
+  const [pendingSubmissions, setPendingSubmissions] = useState<CmsPost[]>([]);
+  const [cmsPosts, setCmsPosts] = useState<CmsPost[]>([]);
+  const [pageViews, setPageViews] = useState<PageViewStats>({ today: 0, total: 0 });
+  const [cmsEditorOpen, setCmsEditorOpen] = useState(false);
+  const [editingCmsPost, setEditingCmsPost] = useState<CmsPost | null>(null);
+
   // News, Study, Preset drafts
   const [newsDraft, setNewsDraft] = useState<NewsArticle | null>(null);
   const [studyDraft, setStudyDraft] = useState<StudyMaterialRecord | null>(null);
@@ -362,12 +379,26 @@ export function AdminPanel({
     }
   }, [isAdmin, notify]);
 
+  const loadModerationAndStats = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      const posts = await fetchCmsPosts({ forceRefresh: true });
+      setCmsPosts(posts);
+      setPendingSubmissions(posts.filter((p) => p.status === 'pending_review'));
+      const stats = await fetchPageViewStats();
+      setPageViews(stats);
+    } catch {
+      // Ignore
+    }
+  }, [isAdmin]);
+
   // Real-time notifications & initial admin loads
   useEffect(() => {
     if (!isAdmin) {
       setNotifications([]);
       setReports([]);
       setDonations([]);
+      setPendingSubmissions([]);
       return;
     }
 
@@ -378,12 +409,13 @@ export function AdminPanel({
 
     void loadReports();
     void loadDonations();
+    void loadModerationAndStats();
     void fetchAdminWorkspaceIntegration()
       .then((cfg) => setWorkspaceConfig(cfg))
       .catch(() => {});
 
     return () => unsub();
-  }, [isAdmin, loadDonations, loadReports]);
+  }, [isAdmin, loadDonations, loadReports, loadModerationAndStats]);
 
   // Sync a single contribution to Google Drive + Admin Email
   const runContributionWorkspaceSync = useCallback(
@@ -1025,12 +1057,16 @@ export function AdminPanel({
     <div className="mx-auto max-w-[1280px] px-5 py-8 md:px-10 md:py-10">
       {/* Compact Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-serif text-[26px] font-normal text-[var(--text-primary)]">
             Panel Admin
           </h1>
           <span className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--accent-emerald)]">
             {currentUser?.email}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--accent-brass)]">
+            <Eye className="h-3 w-3" />
+            <span>Kunjungan: Hari ini {pageViews.today} · Total {pageViews.total}</span>
           </span>
         </div>
 
@@ -1073,6 +1109,7 @@ export function AdminPanel({
         {(
           [
             { id: 'notifikasi', label: 'Notifikasi', icon: Bell, badge: unreadCount },
+            { id: 'moderasi', label: `Moderasi (${pendingSubmissions.length})`, icon: Sparkles, badge: pendingSubmissions.length },
             { id: 'heritages', label: `Arsip (${snapshot.heritages.length})`, icon: Landmark, badge: 0 },
             { id: 'news', label: `Kabar (${snapshot.articles.length})`, icon: Newspaper, badge: 0 },
             { id: 'aduan', label: `Aduan (${reports.length})`, icon: AlertCircle, badge: 0 },
@@ -1201,6 +1238,125 @@ export function AdminPanel({
         </div>
       )}
 
+      {/* TAB: MODERASI KONTRIBUTOR */}
+      {activeTab === 'moderasi' && (
+        <div className="mt-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-divider)] pb-3">
+            <div>
+              <h2 className="font-serif text-[18px] font-semibold text-[var(--text-primary)]">
+                Antrean Moderasi Tulisan Kontributor Luar
+              </h2>
+              <p className="mt-0.5 text-[12px] text-[var(--text-secondary)] font-mono">
+                {pendingSubmissions.length} artikel menunggu verifikasi dan persetujuan redaksi sebelum terbit.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadModerationAndStats()}
+              className="flex items-center gap-1 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-primary)] hover:border-[var(--accent-emerald)]"
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span>Segarkan Antrean</span>
+            </button>
+          </div>
+
+          {pendingSubmissions.length === 0 ? (
+            <div className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-8 text-center">
+              <Check className="mx-auto h-8 w-8 text-[var(--accent-emerald)]" />
+              <p className="mt-2 font-serif text-[15px] text-[var(--text-primary)]">
+                Semua Kiriman Kontributor Sudah Bersih
+              </p>
+              <p className="mt-1 font-mono text-[11.5px] text-[var(--text-secondary)]">
+                Tidak ada draf tulisan luar yang menunggu peninjauan saat ini.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {pendingSubmissions.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="flex flex-col gap-4 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 md:flex-row md:items-center md:justify-between"
+                >
+                  <div className="flex items-start gap-3">
+                    {sub.featuredImage ? (
+                      <img
+                        src={sub.featuredImage}
+                        alt={sub.title}
+                        className="h-16 w-24 rounded-[2px] object-cover border border-[var(--border-hairline)] shrink-0"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-[2px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] font-mono text-[10px]">
+                        Tanpa Foto
+                      </div>
+                    )}
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
+                        <span className="rounded bg-amber-900/30 px-1.5 py-0.2 font-bold uppercase text-amber-500">
+                          {sub.type}
+                        </span>
+                        <span>·</span>
+                        <span>Kategori: {sub.category}</span>
+                        <span>·</span>
+                        <span>Penulis: {sub.authorName}</span>
+                        {sub.authorEmail && <span>({sub.authorEmail})</span>}
+                        <span>·</span>
+                        <span>{new Date(sub.createdAt).toLocaleDateString('id-ID')}</span>
+                      </div>
+                      <h3 className="mt-1 font-serif text-[17px] font-semibold text-[var(--text-primary)]">
+                        {sub.title}
+                      </h3>
+                      <p className="mt-0.5 text-[13px] text-[var(--text-secondary)] line-clamp-2">
+                        {sub.excerpt}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2 font-mono text-[12px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCmsPost(sub);
+                        setCmsEditorOpen(true);
+                      }}
+                      className="flex items-center gap-1 rounded-[2px] border border-[var(--accent-brass)] bg-[var(--accent-brass)]/10 px-3 py-1.5 font-medium text-[var(--accent-brass)] hover:bg-[var(--accent-brass)]/20"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>Edit di Visual CMS</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await approveSubmission(sub.id);
+                        notify(`Tulisan "${sub.title}" disetujui & diterbitkan!`);
+                        void loadModerationAndStats();
+                      }}
+                      className="flex items-center gap-1 rounded-[2px] bg-[var(--accent-emerald)] px-3 py-1.5 font-medium text-white hover:bg-[var(--accent-emerald)]/90"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Setujui &amp; Terbitkan</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (confirm(`Tolak dan hapus kiriman "${sub.title}"?`)) {
+                          await rejectSubmission(sub.id);
+                          notify('Kiriman kontributor ditolak.');
+                          void loadModerationAndStats();
+                        }
+                      }}
+                      className="flex items-center gap-1 rounded-[2px] border border-red-500/30 px-2.5 py-1.5 text-red-400 hover:bg-red-950/20"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Tolak</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* TAB: ARSIP */}
       {activeTab === 'heritages' && (
         <div className="mt-5 space-y-4">
@@ -1299,30 +1455,43 @@ export function AdminPanel({
       {/* TAB: KABAR */}
       {activeTab === 'news' && (
         <div className="mt-5 space-y-4">
-          {!newsDraft && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                setNewsDraft({
-                  id: `kabar-${Date.now().toString(36)}`,
-                  judul: '',
-                  kategori: 'Catatan Arsip',
-                  ringkasan: '',
-                  isi: '',
-                  tanggal: new Date().toISOString().slice(0, 10),
-                  kabKota: '',
-                  relatedHeritageId: '',
-                  sumberDokumen: SOURCE_DOC_2020,
-                  statusPublikasi: 'Publikasi',
-                  updatedAt: new Date().toISOString(),
-                })
-              }
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] bg-[var(--accent-emerald)] px-3.5 py-2 text-[13px] font-medium text-white"
+              onClick={() => {
+                setEditingCmsPost(null);
+                setCmsEditorOpen(true);
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--accent-brass)] bg-[var(--accent-brass)]/15 px-3.5 py-2 font-mono text-[12.5px] font-semibold text-[var(--accent-brass)] hover:bg-[var(--accent-brass)]/25"
             >
-              <Plus className="h-4 w-4" />
-              <span>Tambah Kabar</span>
+              <Sparkles className="h-4 w-4" />
+              <span>+ Tulis dengan Visual CMS (Google Sites / WordPress)</span>
             </button>
-          )}
+            {!newsDraft && (
+              <button
+                type="button"
+                onClick={() =>
+                  setNewsDraft({
+                    id: `kabar-${Date.now().toString(36)}`,
+                    judul: '',
+                    kategori: 'Catatan Arsip',
+                    ringkasan: '',
+                    isi: '',
+                    tanggal: new Date().toISOString().slice(0, 10),
+                    kabKota: '',
+                    relatedHeritageId: '',
+                    sumberDokumen: SOURCE_DOC_2020,
+                    statusPublikasi: 'Publikasi',
+                    updatedAt: new Date().toISOString(),
+                  })
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] bg-[var(--accent-emerald)] px-3.5 py-2 text-[13px] font-medium text-white"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Tambah Kabar Cepat</span>
+              </button>
+            )}
+          </div>
 
           {newsDraft ? (
             <form
@@ -1451,13 +1620,47 @@ export function AdminPanel({
                     </div>
                     <div className="font-serif text-[17px] text-[var(--text-primary)]">{a.judul}</div>
                   </div>
-                  <div className="flex gap-3 font-mono text-[12px]">
+                  <div className="flex items-center gap-3 font-mono text-[12px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const asCms: CmsPost = {
+                          id: a.id,
+                          slug: a.id,
+                          title: a.judul,
+                          excerpt: a.ringkasan,
+                          type: 'berita',
+                          category: a.kategori,
+                          tags: [a.kategori],
+                          authorName: 'Redaksi Jejak Benua',
+                          status: a.statusPublikasi === 'Publikasi' ? 'published' : 'draft',
+                          createdAt: a.tanggal,
+                          updatedAt: a.updatedAt,
+                          featuredImage: a.coverImageUrl || undefined,
+                          blocks: [
+                            {
+                              id: `b-${a.id}-1`,
+                              type: 'text',
+                              tag: 'p',
+                              content: a.isi,
+                              align: 'justify',
+                            },
+                          ],
+                        };
+                        setEditingCmsPost(asCms);
+                        setCmsEditorOpen(true);
+                      }}
+                      className="cursor-pointer text-[var(--accent-brass)] hover:underline flex items-center gap-1"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>Edit Visual</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setNewsDraft(a)}
                       className="cursor-pointer text-[var(--accent-emerald)] hover:underline"
                     >
-                      Edit
+                      Edit Cepat
                     </button>
                     <button
                       type="button"
@@ -2765,6 +2968,47 @@ export function AdminPanel({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Visual CMS Editor Modal */}
+      {cmsEditorOpen && (
+        <VisualCmsEditor
+          initialPost={editingCmsPost}
+          currentUserEmail={currentUser?.email || 'admin@jejakbenua.local'}
+          isOpen={cmsEditorOpen}
+          onClose={() => {
+            setCmsEditorOpen(false);
+            setEditingCmsPost(null);
+            void loadModerationAndStats();
+          }}
+          onPostSaved={(saved) => {
+            void loadModerationAndStats();
+            if (saved.status === 'published') {
+              const asArticle: NewsArticle = {
+                id: saved.id,
+                judul: saved.title,
+                kategori: (saved.category as NewsCategory) || 'Catatan Arsip',
+                ringkasan: saved.excerpt,
+                isi: saved.blocks
+                  .filter((b) => b.type === 'text')
+                  .map((b) => b.content)
+                  .join('\n\n'),
+                tanggal: saved.publishedAt?.slice(0, 10) || new Date().toISOString().slice(0, 10),
+                kabKota: '',
+                relatedHeritageId: '',
+                sumberDokumen: saved.authorName ? `Kontributor: ${saved.authorName}` : SOURCE_DOC_2020,
+                coverImageUrl: saved.featuredImage || '',
+                statusPublikasi: 'Publikasi',
+                updatedAt: saved.updatedAt,
+              };
+              const exists = snapshot.articles.some((a) => a.id === saved.id);
+              const nextArticles = exists
+                ? snapshot.articles.map((a) => (a.id === saved.id ? asArticle : a))
+                : [asArticle, ...snapshot.articles];
+              void onCommit({ ...snapshot, articles: nextArticles });
+            }
+          }}
+        />
       )}
     </div>
   );

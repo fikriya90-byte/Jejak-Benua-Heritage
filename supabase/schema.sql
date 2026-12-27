@@ -405,7 +405,30 @@ CREATE POLICY "admin_integrations_admin_only" ON public.admin_integrations
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
--- Aktifkan Realtime untuk notifikasi admin
+-- ============================================================================
+-- 9. STATISTIK KUNJUNGAN HALAMAN (PAGE VIEWS) — HEMAT KUOTA
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.page_views (
+  id bigserial PRIMARY KEY,
+  page_path text NOT NULL DEFAULT '/',
+  visitor_ip text NOT NULL DEFAULT 'anonymous',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_page_views_created ON public.page_views(created_at);
+ALTER TABLE public.page_views ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "page_views_insert_public" ON public.page_views;
+CREATE POLICY "page_views_insert_public" ON public.page_views
+  FOR INSERT TO anon, authenticated
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "page_views_select_admin" ON public.page_views;
+CREATE POLICY "page_views_select_admin" ON public.page_views
+  FOR SELECT TO authenticated
+  USING (public.is_admin());
+
+-- Aktifkan Realtime untuk notifikasi admin & aduan
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -417,4 +440,95 @@ BEGIN
   ) THEN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.admin_notifications;
   END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'citizen_reports'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.citizen_reports;
+  END IF;
 END $$;
+
+-- ============================================================================
+-- 10. HYBRID VISUAL & EDITORIAL CMS (GOOGLE SITES + WORDPRESS)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.cms_posts (
+  id text PRIMARY KEY,
+  slug text NOT NULL,
+  title text NOT NULL,
+  subtitle text,
+  excerpt text NOT NULL DEFAULT '',
+  type text NOT NULL DEFAULT 'berita' CHECK (type IN ('berita', 'arsip', 'pengumuman')),
+  blocks jsonb NOT NULL DEFAULT '[]'::jsonb,
+  featured_image text,
+  featured_image_caption text,
+  featured_image_alt text,
+  category text NOT NULL DEFAULT 'Catatan Arsip',
+  tags jsonb NOT NULL DEFAULT '[]'::jsonb,
+  author_name text NOT NULL DEFAULT 'Redaksi',
+  author_email text,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'pending_review', 'scheduled', 'published')),
+  scheduled_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  published_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS idx_cms_posts_status ON public.cms_posts(status);
+CREATE INDEX IF NOT EXISTS idx_cms_posts_slug ON public.cms_posts(slug);
+ALTER TABLE public.cms_posts ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "cms_posts_read_published_or_admin" ON public.cms_posts;
+CREATE POLICY "cms_posts_read_published_or_admin" ON public.cms_posts
+  FOR SELECT TO anon, authenticated
+  USING (status = 'published' OR public.is_admin());
+
+DROP POLICY IF EXISTS "cms_posts_contributor_insert" ON public.cms_posts;
+CREATE POLICY "cms_posts_contributor_insert" ON public.cms_posts
+  FOR INSERT TO anon, authenticated
+  WITH CHECK (status = 'pending_review' OR public.is_admin());
+
+DROP POLICY IF EXISTS "cms_posts_admin_rw" ON public.cms_posts;
+CREATE POLICY "cms_posts_admin_rw" ON public.cms_posts
+  FOR ALL TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+CREATE TABLE IF NOT EXISTS public.cms_post_revisions (
+  id text PRIMARY KEY,
+  post_id text NOT NULL REFERENCES public.cms_posts(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  excerpt text NOT NULL DEFAULT '',
+  blocks jsonb NOT NULL DEFAULT '[]'::jsonb,
+  editor_email text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  note text NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_cms_post_revisions_post ON public.cms_post_revisions(post_id, created_at DESC);
+ALTER TABLE public.cms_post_revisions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "cms_post_revisions_admin_only" ON public.cms_post_revisions;
+CREATE POLICY "cms_post_revisions_admin_only" ON public.cms_post_revisions
+  FOR ALL TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+-- Storage bucket untuk cms-media
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('cms-media', 'cms-media', true)
+ON CONFLICT (id) DO NOTHING;
+
+DROP POLICY IF EXISTS "cms_media_public_read" ON storage.objects;
+CREATE POLICY "cms_media_public_read" ON storage.objects
+  FOR SELECT TO anon, authenticated
+  USING (bucket_id = 'cms-media');
+
+DROP POLICY IF EXISTS "cms_media_insert" ON storage.objects;
+CREATE POLICY "cms_media_insert" ON storage.objects
+  FOR INSERT TO anon, authenticated
+  WITH CHECK (bucket_id = 'cms-media');
+

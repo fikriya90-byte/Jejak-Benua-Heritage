@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Sparkles } from 'lucide-react';
 import { AcousticModule } from './components/AcousticModule';
 import { AuthGate } from './components/AuthGate';
 import { EpigraphyModule } from './components/EpigraphyModule';
@@ -14,6 +14,7 @@ import { Navbar } from './components/Navbar';
 import { PrintSheetView } from './components/PrintSheetView';
 import { QrModal } from './components/QrModal';
 import { StructureModule } from './components/StructureModule';
+import { VisualCmsEditor } from './components/VisualCmsEditor';
 import { ACOUSTIC_CHALLENGE_SAMPLES } from './data/acousticData';
 import { EPI_ANNOTATIONS } from './data/epigraphyData';
 import { FORENSIC_CARDS, GRID_CELLS } from './data/gridForensicData';
@@ -41,6 +42,7 @@ import { HomeDashboard } from './pages/HomeDashboard';
 import { LabHub } from './pages/LabHub';
 import { NewsPage } from './pages/NewsPage';
 import { SiteDetailPage } from './pages/SiteDetailPage';
+import { recordPageView } from './services/cmsService';
 import {
   checkIsAdminUser,
   fetchPublicCloudSnapshot,
@@ -48,9 +50,12 @@ import {
 } from './services/supabaseSync';
 import { syncService } from './services/syncService';
 import { setWorkspaceTokenFromSession } from './services/workspaceService';
+import { CmsPost } from './types/cms';
 import { DatasetBundle, UserProgress } from './types/heritage';
 import {
   Language,
+  NewsArticle,
+  NewsCategory,
   StrataRoute,
   StrataStoreSnapshot,
   ThemeMode,
@@ -72,7 +77,14 @@ function buildDefaultLabBundle(): DatasetBundle {
 }
 
 function parseHash(): StrataRoute {
-  const raw = window.location.hash || '#/';
+  let raw = window.location.hash || '#/';
+  if (!window.location.hash || window.location.hash === '#/' || window.location.hash === '#') {
+    const saved = localStorage.getItem('jb_active_route');
+    if (saved && saved !== '#/' && saved !== '#') {
+      raw = saved;
+      window.location.hash = saved;
+    }
+  }
   const [pathPart, queryPart] = raw.replace(/^#/, '').split('?');
   const params = new URLSearchParams(queryPart || '');
   const cleanPath = (pathPart || '/').replace(/\/+$/, '') || '/';
@@ -189,6 +201,8 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [footerLogoError, setFooterLogoError] = useState(false);
+  const [cmsEditorOpen, setCmsEditorOpen] = useState(false);
+  const [editingPost, setEditingPost] = useState<CmsPost | null>(null);
 
   useEffect(() => {
     setFooterLogoError(false);
@@ -360,6 +374,9 @@ export default function App() {
 
   useEffect(() => {
     const syncRoute = () => {
+      const current = window.location.hash || '#/';
+      localStorage.setItem('jb_active_route', current);
+      void recordPageView(current);
       setRoute(parseHash());
       window.scrollTo({ top: 0 });
     };
@@ -369,6 +386,8 @@ export default function App() {
   }, []);
 
   const navigate = (hash: string) => {
+    localStorage.setItem('jb_active_route', hash);
+    void recordPageView(hash);
     if (window.location.hash !== hash) {
       window.location.hash = hash;
     } else {
@@ -969,6 +988,93 @@ export default function App() {
         subtitle={qrModal.subtitle}
         onClose={() => setQrModal((prev) => ({ ...prev, open: false }))}
       />
+
+      {/* Floating Button: Mode Edit Halaman (Khusus Admin / Editor) */}
+      {isAdmin && (
+        <button
+          type="button"
+          onClick={() => {
+            if (route.page === 'news' && route.articleId) {
+              const found = snapshot.articles.find((a) => a.id === route.articleId);
+              if (found) {
+                const asCms: CmsPost = {
+                  id: found.id,
+                  slug: found.id,
+                  title: found.judul,
+                  excerpt: found.ringkasan,
+                  type: 'berita',
+                  category: found.kategori,
+                  tags: [found.kategori],
+                  authorName: 'Redaksi Jejak Benua',
+                  status: found.statusPublikasi === 'Publikasi' ? 'published' : 'draft',
+                  createdAt: found.tanggal,
+                  updatedAt: found.updatedAt,
+                  featuredImage: found.coverImageUrl || undefined,
+                  blocks: [
+                    {
+                      id: `b-${found.id}-1`,
+                      type: 'text',
+                      tag: 'p',
+                      content: found.isi,
+                      align: 'justify',
+                    },
+                  ],
+                };
+                setEditingPost(asCms);
+              } else {
+                setEditingPost(null);
+              }
+            } else {
+              setEditingPost(null);
+            }
+            setCmsEditorOpen(true);
+          }}
+          className="no-print fixed bottom-6 right-6 z-40 flex cursor-pointer items-center gap-2 rounded-full border border-[#B8860B] bg-[#24201D] px-4 py-2.5 font-serif text-[13.5px] font-semibold text-[#FDE68A] shadow-2xl transition-all hover:scale-105 hover:bg-[#332D28]"
+          title="Mode Edit Halaman Visual (Google Sites & WordPress)"
+        >
+          <Sparkles className="h-4 w-4 text-[#FDE68A]" />
+          <span>Mode Edit Halaman</span>
+        </button>
+      )}
+
+      {/* Visual CMS Editor Modal */}
+      {cmsEditorOpen && (
+        <VisualCmsEditor
+          initialPost={editingPost}
+          currentUserEmail={currentUser?.email || 'admin@jejakbenua.local'}
+          isOpen={cmsEditorOpen}
+          onClose={() => {
+            setCmsEditorOpen(false);
+            setEditingPost(null);
+          }}
+          onPostSaved={(saved) => {
+            if (saved.status === 'published') {
+              const asArticle: NewsArticle = {
+                id: saved.id,
+                judul: saved.title,
+                kategori: (saved.category as NewsCategory) || 'Catatan Arsip',
+                ringkasan: saved.excerpt,
+                isi: saved.blocks
+                  .filter((b) => b.type === 'text')
+                  .map((b) => b.content)
+                  .join('\n\n'),
+                tanggal: saved.publishedAt?.slice(0, 10) || new Date().toISOString().slice(0, 10),
+                kabKota: '',
+                relatedHeritageId: '',
+                sumberDokumen: saved.authorName ? `Kontributor: ${saved.authorName}` : 'Arsip Jejak Benua',
+                coverImageUrl: saved.featuredImage || '',
+                statusPublikasi: 'Publikasi',
+                updatedAt: saved.updatedAt,
+              };
+              const exists = snapshot.articles.some((a) => a.id === saved.id);
+              const nextArticles = exists
+                ? snapshot.articles.map((a) => (a.id === saved.id ? asArticle : a))
+                : [asArticle, ...snapshot.articles];
+              void syncService.commit({ ...snapshot, articles: nextArticles });
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

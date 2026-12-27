@@ -620,4 +620,5 @@ export const SUPABASE_SQL_SCHEMA_SNIPPET = `-- Jalankan isi lengkap berkas supab
 -- 2. public_heritages: dapat dibaca publik, hanya admin menulis, constraint memaksa lat/lng/maps_url kosong untuk ODCB & rawan penjarahan.
 -- 3. admin_heritages_private & admin_integrations: eksklusif admin.
 -- 4. citizen_reports & donations: pelapor/kontributor dapat INSERT milik sendiri & SELECT miliknya, admin dapat SELECT/UPDATE/DELETE semua.
--- 5. admin_notifications: INSERT oleh pengguna login (is_read=false), SELECT/UPDATE/DELETE eksklusif admin + Supabase Realtime aktif.`;
+-- 5. admin_notifications: INSERT oleh pengguna login (is_read=false), SELECT/UPDATE/DELETE eksklusif admin + Supabase Realtime aktif.
+-- 6. cms_posts & cms_post_revisions: publikasi visual bergaya Google Sites & WordPress, moderasi kontributor, riwayat revisi maks 8, dan bucket 'cms-media'.`;
