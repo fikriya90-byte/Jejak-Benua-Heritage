@@ -597,12 +597,12 @@ export function loadCloudConfig(): CloudConfig {
     // ignore
   }
   return {
-    enabled: false,
-    apiKey: import.meta.env.VITE_FIREBASE_API_KEY ?? '',
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? '',
-    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID ?? '',
-    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? '',
-    appId: import.meta.env.VITE_FIREBASE_APP_ID ?? '',
+    enabled: Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY),
+    apiKey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
+    authDomain: import.meta.env.VITE_SUPABASE_URL ?? '',
+    projectId: '',
+    storageBucket: '',
+    appId: '',
   };
 }
 
@@ -614,55 +614,10 @@ export function saveCloudConfig(cfg: CloudConfig): void {
   }
 }
 
-export const FIRESTORE_SECURITY_RULES_TEMPLATE = `rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /{document=**} { allow read, write: if false; }
-
-    function isVerified() {
-      return request.auth != null && request.auth.token.email_verified == true;
-    }
-    function isAdmin() {
-      return (isVerified() && request.auth.token.email == 'fikriya90@gmail.com') ||
-        (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
-    }
-
-    match /public_heritages/{docId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
-    }
-    match /admin_heritages_private/{docId} {
-      allow get, list, create, update, delete: if isAdmin();
-    }
-    match /articles/{docId} {
-      allow get, list: if resource.data.statusPublikasi == 'Publikasi' || isAdmin();
-      allow create, update, delete: if isAdmin();
-    }
-    match /site_settings/{docId} {
-      allow get: if docId == 'global';
-      allow create, update: if isAdmin() && docId == 'global';
-    }
-    match /citizen_reports/{docId} {
-      allow get, list: if request.auth != null && (resource.data.ownerId == request.auth.uid || isAdmin());
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
-      allow update, delete: if isAdmin();
-    }
-    match /donations/{docId} {
-      allow get, list: if request.auth != null && (resource.data.ownerId == request.auth.uid || isAdmin());
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
-      allow update, delete: if isAdmin();
-    }
-    match /study_materials/{docId} {
-      allow get, list: if (request.auth != null && resource.data.statusPublikasi == 'Publikasi') || isAdmin();
-      allow create, update, delete: if isAdmin();
-    }
-    match /ai_presets/{docId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
-    }
-    match /admins/{userId} {
-      allow get: if isVerified() && (request.auth.uid == userId || isAdmin());
-      allow list, create, update, delete: if isAdmin();
-    }
-  }
-}`;
+export const SUPABASE_SQL_SCHEMA_SNIPPET = `-- Jalankan isi lengkap berkas supabase/schema.sql di Supabase Dashboard -> SQL Editor.
+-- Ringkasan kebijakan Row Level Security (RLS):
+-- 1. public.is_admin() memverifikasi email terkonfirmasi 'fikriya90@gmail.com' atau entri public.admins.
+-- 2. public_heritages: dapat dibaca publik, hanya admin menulis, constraint memaksa lat/lng/maps_url kosong untuk ODCB & rawan penjarahan.
+-- 3. admin_heritages_private & admin_integrations: eksklusif admin.
+-- 4. citizen_reports & donations: pelapor/kontributor dapat INSERT milik sendiri & SELECT miliknya, admin dapat SELECT/UPDATE/DELETE semua.
+-- 5. admin_notifications: INSERT oleh pengguna login (is_read=false), SELECT/UPDATE/DELETE eksklusif admin + Supabase Realtime aktif.`;

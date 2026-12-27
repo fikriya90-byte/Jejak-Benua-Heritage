@@ -4,7 +4,6 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, User } from 'firebase/auth';
 import { RefreshCw } from 'lucide-react';
 import { AcousticModule } from './components/AcousticModule';
 import { AuthGate } from './components/AuthGate';
@@ -31,6 +30,7 @@ import {
   saveProgress,
   saveThemeMode,
 } from './lib/storage';
+import { AppUser, isSupabaseConfigured, supabase, toAppUser } from './lib/supabase';
 import { AboutPage } from './pages/AboutPage';
 import { AdminPanel } from './pages/AdminPanel';
 import { AduanPage } from './pages/AduanPage';
@@ -41,9 +41,13 @@ import { HomeDashboard } from './pages/HomeDashboard';
 import { LabHub } from './pages/LabHub';
 import { NewsPage } from './pages/NewsPage';
 import { SiteDetailPage } from './pages/SiteDetailPage';
-import { auth, testConnection } from './lib/firebase';
-import { checkIsAdminUser, signOutFirebase } from './services/firebaseSync';
+import {
+  checkIsAdminUser,
+  fetchPublicCloudSnapshot,
+  signOutSupabase,
+} from './services/supabaseSync';
 import { syncService } from './services/syncService';
+import { setWorkspaceTokenFromSession } from './services/workspaceService';
 import { DatasetBundle, UserProgress } from './types/heritage';
 import {
   Language,
@@ -182,8 +186,8 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<StrataStoreSnapshot>(() => createSeedSnapshot());
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [isFirebaseAdmin, setIsFirebaseAdmin] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [footerLogoError, setFooterLogoError] = useState(false);
 
   useEffect(() => {
@@ -217,8 +221,19 @@ export default function App() {
   useEffect(() => {
     let active = true;
     let noticeTimer: number | undefined;
-    void syncService.loadInitial().then((loaded) => {
-      if (active) setSnapshot(loaded);
+    void syncService.loadInitial().then(async (loaded) => {
+      if (!active) return;
+      setSnapshot(loaded);
+      if (isSupabaseConfigured) {
+        try {
+          const cloud = await fetchPublicCloudSnapshot(loaded, false);
+          if (active && cloud) {
+            setSnapshot(cloud);
+          }
+        } catch {
+          // Gunakan data lokal bila koneksi belum tersedia
+        }
+      }
     });
 
     const unsubscribe = syncService.subscribe((fresh, source) => {
@@ -245,37 +260,53 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!supabase) {
+      setAuthReady(true);
+      return undefined;
+    }
+
     let active = true;
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    const applySession = async (session: { user?: Parameters<typeof toAppUser>[0]; provider_token?: string | null } | null) => {
       if (!active) return;
-      setFirebaseUser(user);
-      if (user) {
-        // 0 kuota baca untuk admin bootstrap; lookup dokumen admins hanya bila membuka #/admin
-        const admin = await checkIsAdminUser(user, window.location.hash.startsWith('#/admin'));
-        if (active) setIsFirebaseAdmin(admin);
+      const appUser = toAppUser(session?.user ?? null);
+      setCurrentUser(appUser);
+      if (session?.provider_token) {
+        setWorkspaceTokenFromSession(session.provider_token, appUser?.email ?? null);
+      }
+      if (appUser) {
+        const admin = await checkIsAdminUser(appUser, window.location.hash.startsWith('#/admin'));
+        if (active) setIsAdmin(admin);
       } else {
-        setIsFirebaseAdmin(false);
+        setIsAdmin(false);
       }
       if (active) setAuthReady(true);
+    };
+
+    void supabase.auth.getSession().then(({ data }) => {
+      void applySession(data.session);
     });
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      void applySession(session);
+    });
+
     return () => {
       active = false;
-      unsubscribe();
+      authSub.subscription.unsubscribe();
     };
   }, []);
 
   useEffect(() => {
     if (route.page !== 'admin') return;
-    void testConnection();
-    if (!firebaseUser || isFirebaseAdmin) return;
+    if (!currentUser || isAdmin) return;
     let active = true;
-    void checkIsAdminUser(firebaseUser, true).then((admin) => {
-      if (active) setIsFirebaseAdmin(admin);
+    void checkIsAdminUser(currentUser, true).then((admin) => {
+      if (active) setIsAdmin(admin);
     });
     return () => {
       active = false;
     };
-  }, [route.page, firebaseUser, isFirebaseAdmin]);
+  }, [route.page, currentUser, isAdmin]);
 
   useEffect(() => {
     saveThemeMode(theme);
@@ -380,7 +411,7 @@ export default function App() {
   };
 
   const handleSignOut = () => {
-    void signOutFirebase();
+    void signOutSupabase();
   };
 
   const selectedSite =
@@ -395,8 +426,8 @@ export default function App() {
         lang={lang}
         theme={theme}
         settings={snapshot.settings}
-        firebaseUser={firebaseUser}
-        isFirebaseAdmin={isFirebaseAdmin}
+        currentUser={currentUser}
+        isAdmin={isAdmin}
         onNavigate={navigate}
         onToggleLang={() => setLang((l) => (l === 'id' ? 'en' : 'id'))}
         onChangeTheme={(next) => setTheme(next)}
@@ -454,34 +485,59 @@ export default function App() {
           />
         )}
 
-        {route.page === 'ai-lens' && (
-          snapshot.settings.enableAiLensTab ? (
-            <AiLensStudio
-              lang={lang}
-              heritages={snapshot.heritages}
-              presets={snapshot.aiPresets}
-              settings={snapshot.settings}
-              initialSiteId={route.siteId}
-            />
-          ) : (
-            <div className="mx-auto max-w-xl px-5 py-20 text-center">
-              <h1 className="font-serif text-3xl text-[var(--text-primary)]">
-                {lang === 'id' ? 'Fitur Lensa Waktu Dinonaktifkan' : 'Time Lens Disabled'}
-              </h1>
-              <p className="mt-2 text-[14px] text-[var(--text-secondary)]">
-                {lang === 'id'
-                  ? 'Pengelola sedang menonaktifkan halaman ini melalui pengaturan situs.'
-                  : 'Administrators have disabled this feature in site settings.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate('#/')}
-                className="mt-5 cursor-pointer rounded-[2px] bg-[var(--accent-emerald)] px-5 py-2 text-[13.5px] font-medium text-white"
-              >
-                {lang === 'id' ? 'Kembali ke Beranda' : 'Back to Home'}
-              </button>
+        {route.page === 'ai-lens' && !snapshot.settings.enableAiLensTab && (
+          <div className="mx-auto max-w-xl px-5 py-20 text-center">
+            <h1 className="font-serif text-3xl text-[var(--text-primary)]">
+              {lang === 'id' ? 'Fitur Lensa Waktu Dinonaktifkan' : 'Time Lens Disabled'}
+            </h1>
+            <p className="mt-2 text-[14px] text-[var(--text-secondary)]">
+              {lang === 'id'
+                ? 'Pengelola sedang menonaktifkan halaman ini melalui pengaturan situs.'
+                : 'Administrators have disabled this feature in site settings.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('#/')}
+              className="mt-5 cursor-pointer rounded-[2px] bg-[var(--accent-emerald)] px-5 py-2 text-[13.5px] font-medium text-white"
+            >
+              {lang === 'id' ? 'Kembali ke Beranda' : 'Back to Home'}
+            </button>
+          </div>
+        )}
+
+        {route.page === 'ai-lens' && snapshot.settings.enableAiLensTab && !authReady && (
+          <div className="mx-auto flex max-w-[1320px] items-center justify-center px-5 py-24 md:px-10">
+            <div className="border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-6 py-4 font-mono text-[12px] text-[var(--text-secondary)]">
+              {lang === 'id' ? 'Memeriksa status masuk...' : 'Checking sign-in status...'}
             </div>
-          )
+          </div>
+        )}
+
+        {route.page === 'ai-lens' && snapshot.settings.enableAiLensTab && authReady && !currentUser && (
+          <AuthGate
+            lang={lang}
+            redirectHash="#/lensa-waktu"
+            featureTitle={
+              lang === 'id'
+                ? 'Lensa Waktu · Wajib Masuk / Daftar'
+                : 'Time Lens · Sign-In Required'
+            }
+            featureDescription={
+              lang === 'id'
+                ? 'Masuk atau daftar akun terlebih dahulu untuk menggunakan studio foto, olahan visual jadul maupun karikatur editorial, dan unduh kartu pos QR.'
+                : 'Sign in or create an account to access the camera, photo toning, editorial illustration studio, and QR postcard export.'
+            }
+          />
+        )}
+
+        {route.page === 'ai-lens' && snapshot.settings.enableAiLensTab && authReady && currentUser && (
+          <AiLensStudio
+            lang={lang}
+            heritages={snapshot.heritages}
+            presets={snapshot.aiPresets}
+            settings={snapshot.settings}
+            initialSiteId={route.siteId}
+          />
         )}
 
         {route.page === 'lab' && !snapshot.settings.enableLabTab && (
@@ -512,9 +568,10 @@ export default function App() {
           </div>
         )}
 
-        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && !firebaseUser && (
+        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && !currentUser && (
           <AuthGate
             lang={lang}
+            redirectHash="#/ruang-kajian"
             featureTitle={
               lang === 'id'
                 ? 'Ruang Kajian Material · Wajib Masuk'
@@ -528,7 +585,7 @@ export default function App() {
           />
         )}
 
-        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && firebaseUser && !route.labId && (
+        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && currentUser && !route.labId && (
           <LabHub
             lang={lang}
             progress={progress}
@@ -539,7 +596,7 @@ export default function App() {
           />
         )}
 
-        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && firebaseUser && route.labId === 'karst' && (
+        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && currentUser && route.labId === 'karst' && (
           <KarstModule
             mode={unifiedLabMode}
             lang={lang}
@@ -560,7 +617,7 @@ export default function App() {
           />
         )}
 
-        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && firebaseUser && route.labId === 'forensik' && (
+        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && currentUser && route.labId === 'forensik' && (
           <GridForensicModule
             mode={unifiedLabMode}
             lang={lang}
@@ -579,7 +636,7 @@ export default function App() {
           />
         )}
 
-        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && firebaseUser && route.labId === 'akustik' && (
+        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && currentUser && route.labId === 'akustik' && (
           <AcousticModule
             mode={unifiedLabMode}
             lang={lang}
@@ -602,7 +659,7 @@ export default function App() {
           />
         )}
 
-        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && firebaseUser && route.labId === 'struktur' && (
+        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && currentUser && route.labId === 'struktur' && (
           <StructureModule
             mode={unifiedLabMode}
             lang={lang}
@@ -625,7 +682,7 @@ export default function App() {
           />
         )}
 
-        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && firebaseUser && route.labId === 'epigrafi' && (
+        {route.page === 'lab' && snapshot.settings.enableLabTab && authReady && currentUser && route.labId === 'epigrafi' && (
           <EpigraphyModule
             mode={unifiedLabMode}
             lang={lang}
@@ -649,7 +706,7 @@ export default function App() {
         {route.page === 'aduan' && (
           <AduanPage
             lang={lang}
-            firebaseUser={firebaseUser}
+            currentUser={currentUser}
             settings={snapshot.settings}
           />
         )}
@@ -658,7 +715,7 @@ export default function App() {
           snapshot.settings.enableDonationTab ? (
             <DonasiPage
               lang={lang}
-              firebaseUser={firebaseUser}
+              currentUser={currentUser}
               settings={snapshot.settings}
             />
           ) : (
@@ -683,17 +740,17 @@ export default function App() {
         )}
 
         {route.page === 'auth' && (
-          firebaseUser ? (
+          currentUser ? (
             <div className="mx-auto max-w-xl px-5 py-16 md:px-10">
               <div className="border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-7 shadow-sm">
                 <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--accent-emerald)]">
                   {lang === 'id' ? 'Akun Aktif' : 'Signed In'}
                 </p>
                 <h1 className="mt-2 font-serif text-[28px] font-medium text-[var(--text-primary)]">
-                  {firebaseUser.displayName || firebaseUser.email}
+                  {currentUser.displayName || currentUser.email}
                 </h1>
                 <p className="mt-1 font-mono text-[12px] text-[var(--text-secondary)]">
-                  {firebaseUser.email}
+                  {currentUser.email}
                 </p>
                 <div className="mt-6 flex flex-wrap gap-2.5">
                   <button
@@ -731,6 +788,7 @@ export default function App() {
             <AuthGate
               lang={lang}
               initialMode={route.mode}
+              redirectHash={route.redirect || '#/'}
               onSuccess={() => navigate(route.redirect || '#/')}
             />
           )
@@ -747,8 +805,8 @@ export default function App() {
         {route.page === 'admin' && (
           <AdminPanel
             snapshot={snapshot}
-            firebaseUser={firebaseUser}
-            isFirebaseAdmin={isFirebaseAdmin}
+            currentUser={currentUser}
+            isAdmin={isAdmin}
             authReady={authReady}
             onCommit={handleCommitSnapshot}
             onResetAll={handleResetSnapshot}
@@ -847,14 +905,9 @@ export default function App() {
 
           <div className="md:col-span-3">
             <h4 className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-              {lang === 'id' ? 'Pengelola' : 'Management'}
+              {lang === 'id' ? 'Layanan & Akun' : 'Services & Account'}
             </h4>
             <ul className="mt-3 space-y-2 text-[13px]">
-              <li>
-                <button type="button" onClick={() => navigate('#/admin')} className="cursor-pointer text-[var(--text-primary)] underline underline-offset-4 hover:text-[var(--accent-emerald)]">
-                  Masuk Admin
-                </button>
-              </li>
               <li>
                 <button type="button" onClick={() => navigate('#/cetak')} className="cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
                   Cetak Kartu QR A4
@@ -865,6 +918,13 @@ export default function App() {
                   {lang === 'id' ? 'Masuk / Daftar Akun' : 'Sign In / Register'}
                 </button>
               </li>
+              {isAdmin && (
+                <li>
+                  <button type="button" onClick={() => navigate('#/admin')} className="cursor-pointer text-[var(--accent-emerald)] underline underline-offset-4">
+                    Panel Pengelola
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
         </div>

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { User } from 'firebase/auth';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,10 +12,11 @@ import {
 import { AuthGate } from '../components/AuthGate';
 import { EDITORIAL_VISUALS } from '../data/editorialVisuals';
 import { handleImgErrorWithFallback, isSafeExternalUrl } from '../lib/safeUrl';
+import { AppUser } from '../lib/supabase';
 import {
-  fetchMyReportsFromFirestore,
-  submitCitizenReportToFirestore,
-} from '../services/firebaseSync';
+  fetchMyReportsFromCloud,
+  submitCitizenReportToCloud,
+} from '../services/supabaseSync';
 import {
   CitizenReportRecord,
   KALTIM_REGENCIES,
@@ -30,7 +30,7 @@ import {
 
 interface AduanPageProps {
   lang: Language;
-  firebaseUser: User | null;
+  currentUser: AppUser | null;
   settings: SiteSettings;
 }
 
@@ -57,7 +57,7 @@ function statusBadgeClass(status: ReportStatus): string {
   }
 }
 
-export function AduanPage({ lang, firebaseUser, settings }: AduanPageProps) {
+export function AduanPage({ lang, currentUser, settings }: AduanPageProps) {
   const [tab, setTab] = useState<'form' | 'history'>('form');
   const [kategoriAduan, setKategoriAduan] = useState<ReportCategory>('Temuan ODCB');
   const [namaObjek, setNamaObjek] = useState('');
@@ -79,17 +79,17 @@ export function AduanPage({ lang, firebaseUser, settings }: AduanPageProps) {
   const [historyError, setHistoryError] = useState('');
 
   useEffect(() => {
-    if (firebaseUser?.displayName && !pelaporNama) {
-      setPelaporNama(firebaseUser.displayName);
+    if (currentUser?.displayName && !pelaporNama) {
+      setPelaporNama(currentUser.displayName);
     }
-  }, [firebaseUser, pelaporNama]);
+  }, [currentUser, pelaporNama]);
 
   const loadHistory = useCallback(async () => {
-    if (!firebaseUser) return;
+    if (!currentUser) return;
     setLoadingHistory(true);
     setHistoryError('');
     try {
-      const list = await fetchMyReportsFromFirestore(firebaseUser);
+      const list = await fetchMyReportsFromCloud(currentUser);
       setHistory(list);
     } catch (err) {
       setHistoryError(
@@ -98,18 +98,19 @@ export function AduanPage({ lang, firebaseUser, settings }: AduanPageProps) {
     } finally {
       setLoadingHistory(false);
     }
-  }, [firebaseUser]);
+  }, [currentUser]);
 
   useEffect(() => {
-    if (tab === 'history' && firebaseUser) {
+    if (tab === 'history' && currentUser) {
       void loadHistory();
     }
-  }, [tab, firebaseUser, loadHistory]);
+  }, [tab, currentUser, loadHistory]);
 
-  if (!firebaseUser) {
+  if (!currentUser) {
     return (
       <AuthGate
         lang={lang}
+        redirectHash="#/aduan"
         featureTitle="Portal Aduan Resmi · Wajib Masuk"
         featureDescription="Untuk menjaga akuntabilitas laporan dan mencegah spam, silakan masuk dengan Email atau Google terlebih dahulu. Anda tetap dapat memilih mode Anonim saat mengirim aduan."
       />
@@ -136,7 +137,7 @@ export function AduanPage({ lang, firebaseUser, settings }: AduanPageProps) {
 
     setSubmitting(true);
     try {
-      const res = await submitCitizenReportToFirestore(
+      const res = await submitCitizenReportToCloud(
         {
           kategoriAduan,
           namaObjek: namaObjek.trim(),
@@ -148,7 +149,7 @@ export function AduanPage({ lang, firebaseUser, settings }: AduanPageProps) {
           isAnonim,
           pelaporNama: isAnonim ? '' : pelaporNama.trim(),
         },
-        firebaseUser
+        currentUser
       );
       setSuccessTicket(res.ticketNumber);
       setNamaObjek('');
@@ -156,7 +157,6 @@ export function AduanPage({ lang, firebaseUser, settings }: AduanPageProps) {
       setUraian('');
       setBuktiUrl('');
       setSetujuEtika(false);
-      // Pre-refresh riwayat di latar belakang saat pengguna membuka tab riwayat nanti
     } catch (err) {
       setErrorMsg(
         `Aduan gagal dikirim ke server: ${err instanceof Error ? err.message : String(err)}`
@@ -228,7 +228,7 @@ export function AduanPage({ lang, firebaseUser, settings }: AduanPageProps) {
         </div>
 
         <span className="pb-2 font-mono text-[11px] text-[var(--text-secondary)]">
-          Akun aktif: {firebaseUser.email}
+          Akun aktif: {currentUser.email}
         </span>
       </div>
 

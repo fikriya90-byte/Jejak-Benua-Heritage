@@ -1,25 +1,35 @@
 import { useCallback, useEffect, useState } from 'react';
-import { User } from 'firebase/auth';
 import {
   BookOpenText,
   Camera,
   Check,
   CheckCircle2,
   Copy,
+  Download,
   EyeOff,
   FilePlus2,
+  FileSpreadsheet,
   FileText,
   History,
   PenLine,
   RefreshCw,
+  Trash2,
+  Upload,
 } from 'lucide-react';
 import { AuthGate } from '../components/AuthGate';
 import { EDITORIAL_VISUALS } from '../data/editorialVisuals';
 import { copyTextToClipboard, handleImgErrorWithFallback, isSafeExternalUrl } from '../lib/safeUrl';
+import { AppUser } from '../lib/supabase';
 import {
-  fetchMyDonationsFromFirestore,
-  submitDonationToFirestore,
-} from '../services/firebaseSync';
+  fetchMyDonationsFromCloud,
+  submitDonationToCloud,
+} from '../services/supabaseSync';
+import {
+  downloadBase64WordFile,
+  downloadWordContributionTemplate,
+  ParsedWordUpload,
+  parseUploadedWordFile,
+} from '../services/wordTemplateService';
 import {
   ContributionCategory,
   DonationRecord,
@@ -31,7 +41,7 @@ import {
 
 interface DonasiPageProps {
   lang: Language;
-  firebaseUser: User | null;
+  currentUser: AppUser | null;
   settings: SiteSettings;
 }
 
@@ -77,8 +87,9 @@ function formatStatusLabel(status: DonationStatus): string {
   return 'Menunggu Peninjauan';
 }
 
-export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
+export function DonasiPage({ lang, currentUser, settings }: DonasiPageProps) {
   const [tab, setTab] = useState<'form' | 'history'>('form');
+  const [submissionMode, setSubmissionMode] = useState<'form' | 'word'>('form');
   const [jenisKontribusi, setJenisKontribusi] =
     useState<ContributionCategory>('Informasi Terbaru');
   const [judulInformasi, setJudulInformasi] = useState('');
@@ -89,6 +100,8 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
   const [namaDonatur, setNamaDonatur] = useState('');
   const [pesan, setPesan] = useState('');
   const [buktiUrl, setBuktiUrl] = useState('');
+  const [wordFile, setWordFile] = useState<ParsedWordUpload | null>(null);
+  const [wordBusy, setWordBusy] = useState(false);
   const [copiedContact, setCopiedContact] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -100,17 +113,17 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
   const [historyError, setHistoryError] = useState('');
 
   useEffect(() => {
-    if (firebaseUser?.displayName && !namaDonatur) {
-      setNamaDonatur(firebaseUser.displayName);
+    if (currentUser?.displayName && !namaDonatur) {
+      setNamaDonatur(currentUser.displayName);
     }
-  }, [firebaseUser, namaDonatur]);
+  }, [currentUser, namaDonatur]);
 
   const loadHistory = useCallback(async () => {
-    if (!firebaseUser) return;
+    if (!currentUser) return;
     setLoadingHistory(true);
     setHistoryError('');
     try {
-      const list = await fetchMyDonationsFromFirestore(firebaseUser);
+      const list = await fetchMyDonationsFromCloud(currentUser);
       setHistory(list);
     } catch (err) {
       setHistoryError(
@@ -119,20 +132,21 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
     } finally {
       setLoadingHistory(false);
     }
-  }, [firebaseUser]);
+  }, [currentUser]);
 
   useEffect(() => {
-    if (tab === 'history' && firebaseUser) {
+    if (tab === 'history' && currentUser) {
       void loadHistory();
     }
-  }, [tab, firebaseUser, loadHistory]);
+  }, [tab, currentUser, loadHistory]);
 
-  if (!firebaseUser) {
+  if (!currentUser) {
     return (
       <AuthGate
         lang={lang}
+        redirectHash="#/kontribusi"
         featureTitle="Kontribusi Informasi & Catatan · Wajib Masuk"
-        featureDescription="Silakan masuk dengan Email atau Google untuk mengirimkan informasi terbaru, catatan sejarah lokal, atau dokumentasi arsip serta memantau status peninjauannya."
+        featureDescription="Silakan masuk dengan Email atau Google untuk mengisi atau mengunggah berkas Word (.docx) berisi informasi terbaru, catatan sejarah, maupun dokumentasi arsip."
       />
     );
   }
@@ -146,16 +160,65 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
     }
   };
 
+  const handleDownloadTemplate = async () => {
+    setErrorMsg('');
+    try {
+      await downloadWordContributionTemplate(settings.siteName || 'Jejak Benua Heritage');
+    } catch (err) {
+      setErrorMsg(
+        `Gagal menyiapkan template Word: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  };
+
+  const handleWordFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setErrorMsg('');
+    setWordBusy(true);
+    try {
+      const parsed = await parseUploadedWordFile(file);
+      setWordFile(parsed);
+      setSubmissionMode('word');
+      if (!judulInformasi.trim()) {
+        const cleanTitle = parsed.fileName.replace(/\.docx$/i, '').replace(/[_-]+/g, ' ').trim();
+        if (cleanTitle) setJudulInformasi(cleanTitle.slice(0, 180));
+      }
+      if (!pesan.trim() && parsed.extractedPreview) {
+        setPesan(parsed.extractedPreview.slice(0, 2600));
+      }
+    } catch (err) {
+      setWordFile(null);
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal membaca berkas Word.');
+    } finally {
+      setWordBusy(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
 
-    if (!judulInformasi.trim()) {
+    if (submissionMode === 'word' && !wordFile) {
+      setErrorMsg('Silakan unggah berkas Microsoft Word (.docx) terlebih dahulu.');
+      return;
+    }
+    const effectiveTitle =
+      judulInformasi.trim() ||
+      (wordFile ? wordFile.fileName.replace(/\.docx$/i, '').trim() : '');
+    if (!effectiveTitle) {
       setErrorMsg('Judul atau topik informasi wajib diisi.');
       return;
     }
-    if (!pesan.trim()) {
+    const effectiveNotes =
+      pesan.trim() ||
+      (wordFile
+        ? wordFile.extractedPreview || `Lampiran berkas Word: ${wordFile.fileName}`
+        : '');
+    if (!effectiveNotes) {
       setErrorMsg('Isi informasi atau catatan terbaru wajib diisi.');
       return;
     }
@@ -166,28 +229,36 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
 
     setSubmitting(true);
     try {
-      await submitDonationToFirestore(
+      await submitDonationToCloud(
         {
-          judulInformasi: judulInformasi.trim(),
+          judulInformasi: effectiveTitle,
           jenisKontribusi,
           kabKota: kabKota.trim(),
           objekTerkait: objekTerkait.trim(),
           sumberReferensi: sumberReferensi.trim(),
           isAnonim,
           namaDonatur: isAnonim ? 'Anonim' : namaDonatur.trim(),
-          pesan: pesan.trim(),
+          pesan: effectiveNotes,
           buktiUrl: buktiUrl.trim(),
+          submissionMode: wordFile ? 'word' : submissionMode,
+          wordFileName: wordFile?.fileName,
+          wordFileSize: wordFile?.fileSize,
+          wordFileMime: wordFile?.fileMime,
+          wordFileBase64: wordFile?.base64,
         },
-        firebaseUser
+        currentUser
       );
       setSuccessMsg(
-        'Terima kasih! Kontribusi informasi dan catatan Anda telah dikirim untuk ditinjau pengelola arsip.'
+        wordFile
+          ? `Berkas "${wordFile.fileName}" tersimpan, notifikasi masuk ke Admin, dan dijadwalkan tersimpan otomatis ke Google Drive & email Admin.`
+          : 'Terima kasih! Kontribusi informasi dan catatan Anda telah dikirim serta masuk ke notifikasi Admin.'
       );
       setJudulInformasi('');
       setObjekTerkait('');
       setSumberReferensi('');
       setPesan('');
       setBuktiUrl('');
+      setWordFile(null);
     } catch (err) {
       setErrorMsg(
         `Gagal mengirim kontribusi: ${err instanceof Error ? err.message : String(err)}`
@@ -238,7 +309,7 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
           }`}
         >
           <FilePlus2 className="h-4 w-4" />
-          <span>Kirim Informasi &amp; Catatan</span>
+          <span>Kirim Informasi / Word</span>
         </button>
         <button
           type="button"
@@ -256,13 +327,33 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
 
       {tab === 'form' ? (
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Editorial Guide Card (Information & Notes — No Money) */}
+          {/* Left Guide & Word Template Download */}
           <div className="space-y-4 lg:col-span-5">
+            <div className="rounded-[3px] border border-[var(--accent-brass)]/50 bg-[var(--bg-elevated)] p-6">
+              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--accent-brass)]">
+                Opsi Dokumen Word (.docx)
+              </div>
+              <h2 className="mt-1.5 font-serif text-[21px] leading-snug text-[var(--text-primary)]">
+                Isi via Template Microsoft Word
+              </h2>
+              <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                Unduh template Word resmi, isi catatan atau informasi terbaru Anda secara offline, lalu unggah kembali di kolom unggah di sebelah kanan.
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleDownloadTemplate()}
+                className="mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-[3px] border border-[var(--accent-emerald)] bg-[var(--accent-emerald)] px-4 py-2.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[var(--accent-emerald-hover)]"
+              >
+                <Download className="h-4 w-4" />
+                <span>Unduh Template Word (.docx)</span>
+              </button>
+            </div>
+
             <div className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-6">
               <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--accent-brass)]">
                 Panduan Kontribusi Pengetahuan
               </div>
-              <h2 className="mt-2 font-serif text-[22px] leading-snug text-[var(--text-primary)]">
+              <h2 className="mt-2 font-serif text-[20px] leading-snug text-[var(--text-primary)]">
                 Apa yang Dapat Anda Bagikan?
               </h2>
               {settings.donationBankName && (
@@ -342,8 +433,36 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
             </div>
           </div>
 
-          {/* Information & Notes Form */}
+          {/* Right Form & Word Upload Column */}
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5 lg:col-span-7">
+            {/* Mode Switcher */}
+            <div className="grid grid-cols-2 border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1">
+              <button
+                type="button"
+                onClick={() => setSubmissionMode('form')}
+                className={`flex cursor-pointer items-center justify-center gap-2 rounded-[2px] py-2 text-[13px] transition-colors ${
+                  submissionMode === 'form'
+                    ? 'bg-[var(--accent-emerald)] font-medium text-white'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <PenLine className="h-3.5 w-3.5" />
+                <span>Isi Formulir Langsung</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubmissionMode('word')}
+                className={`flex cursor-pointer items-center justify-center gap-2 rounded-[2px] py-2 text-[13px] transition-colors ${
+                  submissionMode === 'word'
+                    ? 'bg-[var(--accent-emerald)] font-medium text-white'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Unggah File Word (.docx)</span>
+              </button>
+            </div>
+
             {successMsg && (
               <div className="flex items-start gap-2 rounded-[3px] border border-[var(--status-ditetapkan-border)] bg-[var(--status-ditetapkan-bg)] p-3.5 text-[13px] text-[var(--status-ditetapkan-fg)]">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
@@ -355,6 +474,72 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
                 {errorMsg}
               </div>
             )}
+
+            {/* Kolom Upload Word (tampil menonjol di mode Word, atau tersedia sebagai lampiran opsional di mode Form) */}
+            <div className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                  {submissionMode === 'word'
+                    ? 'Unggah Berkas Microsoft Word (.docx) *'
+                    : 'Lampirkan Berkas Word (.docx) — Opsional'}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadTemplate()}
+                  className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] text-[var(--accent-emerald)] underline underline-offset-4"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Unduh Template</span>
+                </button>
+              </div>
+
+              {wordFile ? (
+                <div className="mt-3 space-y-2 rounded-[2px] border border-[var(--status-ditetapkan-border)] bg-[var(--bg-canvas)] p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <FileSpreadsheet className="h-4 w-4 shrink-0 text-[var(--accent-emerald)]" />
+                      <div className="min-w-0">
+                        <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+                          {wordFile.fileName}
+                        </div>
+                        <div className="font-mono text-[10.5px] text-[var(--text-secondary)]">
+                          {Math.max(1, Math.round(wordFile.fileSize / 1024))} KB · Siap dikirim ke Admin &amp; Google Drive
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setWordFile(null)}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-mono text-[11px] text-[var(--status-redacted-fg)] hover:underline"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                  {wordFile.extractedPreview && (
+                    <p className="max-h-24 overflow-y-auto whitespace-pre-line border-t border-[var(--border-divider)] pt-2 font-mono text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      {wordFile.extractedPreview}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <label className="mt-2.5 flex cursor-pointer flex-col items-center justify-center rounded-[2px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-4 py-5 text-center transition-colors hover:border-[var(--accent-emerald)]">
+                  <Upload className="h-5 w-5 text-[var(--accent-emerald)]" />
+                  <span className="mt-2 text-[13px] font-medium text-[var(--text-primary)]">
+                    {wordBusy ? 'Membaca berkas Word...' : 'Klik untuk memilih berkas Word (.docx)'}
+                  </span>
+                  <span className="mt-0.5 font-mono text-[10.5px] text-[var(--text-secondary)]">
+                    Maksimal 600 KB · Otomatis masuk notifikasi Admin, Email &amp; Google Drive
+                  </span>
+                  <input
+                    type="file"
+                    accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    onChange={(e) => void handleWordFileChange(e)}
+                    className="hidden"
+                  />
+                </label>
+              )}
+            </div>
 
             <div>
               <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
@@ -432,11 +617,13 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
 
             <div>
               <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                Uraian Informasi Terbaru / Catatan Lengkap *
+                {submissionMode === 'word'
+                  ? 'Ringkasan / Catatan Tambahan (Otomatis Terisi dari Word bila Kosong)'
+                  : 'Uraian Informasi Terbaru / Catatan Lengkap *'}
               </label>
               <textarea
-                rows={5}
-                required
+                rows={submissionMode === 'word' ? 4 : 5}
+                required={submissionMode === 'form'}
                 maxLength={3000}
                 value={pesan}
                 onChange={(e) => setPesan(e.target.value)}
@@ -462,7 +649,7 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
 
               <div>
                 <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                  Tautan Foto / Dokumen Lampiran (Opsional, https://)
+                  Tautan Foto / Dokumen Tambahan (Opsional, https://)
                 </label>
                 <input
                   type="url"
@@ -504,11 +691,17 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || wordBusy}
               className="inline-flex cursor-pointer items-center gap-2 rounded-[3px] bg-[var(--accent-emerald)] px-6 py-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-emerald-hover)] disabled:opacity-60"
             >
               <FilePlus2 className="h-4 w-4" />
-              <span>{submitting ? 'Mengirim Informasi...' : 'Kirim Kontribusi Informasi'}</span>
+              <span>
+                {submitting
+                  ? 'Mengirim...'
+                  : wordFile
+                    ? 'Kirim Berkas Word & Catatan'
+                    : 'Kirim Kontribusi Informasi'}
+              </span>
             </button>
           </form>
         </div>
@@ -516,7 +709,7 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
         <div className="mt-6">
           <div className="mb-4 flex items-center justify-between">
             <p className="font-mono text-[11px] text-[var(--text-secondary)]">
-              {history.length} kiriman informasi &amp; catatan pada akun ini
+              {history.length} kiriman informasi &amp; berkas Word pada akun ini
             </p>
             <button
               type="button"
@@ -552,7 +745,7 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
                   key={d.id}
                   className="flex flex-wrap items-start justify-between gap-4 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4"
                 >
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="font-mono text-[11px] text-[var(--text-secondary)]">
                       {d.createdAt.slice(0, 10)} · {d.jenisKontribusi}
                       {d.kabKota ? ` · ${d.kabKota}` : ''} · {d.namaDonatur}
@@ -563,6 +756,36 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
                     {d.objekTerkait && (
                       <div className="font-mono text-[11px] text-[var(--accent-brass)]">
                         Objek terkait: {d.objekTerkait}
+                      </div>
+                    )}
+                    {d.wordFileName && (
+                      <div className="flex flex-wrap items-center gap-3 pt-1 font-mono text-[11px]">
+                        <span className="text-[var(--text-primary)]">
+                          Dokumen Word: {d.wordFileName}
+                        </span>
+                        {d.wordFileBase64 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadBase64WordFile(d.wordFileBase64!, d.wordFileName!, d.wordFileMime)
+                            }
+                            className="cursor-pointer text-[var(--accent-emerald)] underline"
+                          >
+                            Unduh Kembali
+                          </button>
+                        )}
+                        <span className="text-[var(--text-secondary)]">
+                          · Drive:{' '}
+                          {d.driveSyncStatus === 'synced'
+                            ? 'Tersimpan'
+                            : d.driveSyncStatus === 'error'
+                              ? 'Menunggu Ulang'
+                              : 'Antrean Otomatis'}
+                        </span>
+                        <span className="text-[var(--text-secondary)]">
+                          · Email Admin:{' '}
+                          {d.emailSyncStatus === 'sent' ? 'Terkirim' : 'Antrean Otomatis'}
+                        </span>
                       </div>
                     )}
                     {d.pesan && (

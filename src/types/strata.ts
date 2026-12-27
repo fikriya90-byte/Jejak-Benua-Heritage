@@ -217,6 +217,9 @@ export type DonationMethod = ContributionCategory;
 
 export type DonationStatus = 'Menunggu Verifikasi' | 'Terverifikasi' | 'Ditolak';
 
+export type DriveSyncStatus = 'pending' | 'synced' | 'error' | 'not_applicable';
+export type EmailSyncStatus = 'pending' | 'sent' | 'error' | 'not_applicable';
+
 export interface DonationRecord {
   id: string;
   judulInformasi: string;
@@ -233,8 +236,43 @@ export interface DonationRecord {
   ownerId: string;
   createdAt: string;
   updatedAt: string;
+  submissionMode?: 'form' | 'word';
+  wordFileName?: string;
+  wordFileSize?: number;
+  wordFileMime?: string;
+  wordFileBase64?: string;
+  driveSyncStatus?: DriveSyncStatus;
+  driveFileId?: string;
+  driveFileUrl?: string;
+  emailSyncStatus?: EmailSyncStatus;
+  syncError?: string;
   nominal?: number;
   metode?: string;
+}
+
+export type AdminNotificationType = 'contribution_word' | 'contribution_form' | 'report_aduan';
+
+export interface AdminNotificationRecord {
+  id: string;
+  type: AdminNotificationType;
+  refId: string;
+  title: string;
+  summary: string;
+  senderLabel: string;
+  hasAttachment: boolean;
+  fileName: string;
+  isRead: boolean;
+  ownerId: string;
+  createdAt: string;
+}
+
+export interface WorkspaceIntegrationConfig {
+  driveFolderInput: string;
+  driveFolderId: string;
+  adminEmail: string;
+  autoSyncEnabled: boolean;
+  updatedBy?: string;
+  updatedAt?: string;
 }
 
 export type StudyMaterialCategory =

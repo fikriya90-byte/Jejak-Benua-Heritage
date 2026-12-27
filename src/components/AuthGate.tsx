@@ -7,7 +7,7 @@ import {
   resetPasswordEmail,
   signInWithEmail,
   signInWithGoogle,
-} from '../services/firebaseSync';
+} from '../services/supabaseSync';
 import { Language } from '../types/strata';
 
 export type AuthMode = 'login' | 'register' | 'forgot';
@@ -17,6 +17,7 @@ interface AuthGateProps {
   initialMode?: AuthMode;
   featureTitle?: string;
   featureDescription?: string;
+  redirectHash?: string;
   onSuccess?: () => void;
 }
 
@@ -25,6 +26,7 @@ export function AuthGate({
   initialMode = 'login',
   featureTitle,
   featureDescription,
+  redirectHash,
   onSuccess,
 }: AuthGateProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -47,12 +49,10 @@ export function AuthGate({
     setSuccessMsg('');
     setBusy(true);
     try {
-      await signInWithGoogle();
-      onSuccess?.();
+      await signInWithGoogle(redirectHash || window.location.hash || '#/');
     } catch (err) {
       const msg = formatAuthError(err);
       if (msg) setErrorMsg(msg);
-    } finally {
       setBusy(false);
     }
   };
@@ -98,11 +98,15 @@ export function AuthGate({
       }
       setBusy(true);
       try {
-        await registerWithEmail(name, email, password);
-        setSuccessMsg(
-          'Akun berhasil dibuat! Kami juga mengirim tautan verifikasi ke email Anda.'
-        );
-        onSuccess?.();
+        const res = await registerWithEmail(name, email, password);
+        if (res.needsEmailConfirmation) {
+          setSuccessMsg(
+            'Akun berhasil dibuat! Silakan klik tautan verifikasi di kotak masuk email Anda lalu masuk kembali.'
+          );
+        } else {
+          setSuccessMsg('Akun berhasil dibuat dan langsung aktif.');
+          onSuccess?.();
+        }
       } catch (err) {
         setErrorMsg(formatAuthError(err));
       } finally {

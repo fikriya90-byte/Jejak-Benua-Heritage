@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { User } from 'firebase/auth';
 import { Check, LogOut, Menu, Monitor, Moon, Shield, Sun, UserCircle2, X } from 'lucide-react';
+import { AppUser } from '../lib/supabase';
 import { Language, SiteSettings, StrataRoute, ThemeMode } from '../types/strata';
 
 interface NavbarProps {
@@ -8,8 +8,8 @@ interface NavbarProps {
   lang: Language;
   theme: ThemeMode;
   settings: SiteSettings;
-  firebaseUser: User | null;
-  isFirebaseAdmin: boolean;
+  currentUser: AppUser | null;
+  isAdmin: boolean;
   onNavigate: (hash: string) => void;
   onToggleLang: () => void;
   onChangeTheme: (theme: ThemeMode) => void;
@@ -27,8 +27,8 @@ export function Navbar({
   lang,
   theme,
   settings,
-  firebaseUser,
-  isFirebaseAdmin,
+  currentUser,
+  isAdmin,
   onNavigate,
   onToggleLang,
   onChangeTheme,
@@ -245,38 +245,38 @@ export function Navbar({
             <button
               type="button"
               onClick={() => {
-                if (firebaseUser) {
+                if (currentUser) {
                   setUserMenuOpen((o) => !o);
                   setThemeMenuOpen(false);
                 } else {
                   handleGo('#/masuk');
                 }
               }}
-              aria-label={firebaseUser ? 'Menu akun pengguna' : 'Masuk akun'}
+              aria-label={currentUser ? 'Menu akun pengguna' : 'Masuk akun'}
               className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[3px] border px-2.5 text-[12px] font-medium transition-colors ${
-                firebaseUser
+                currentUser
                   ? 'border-[var(--accent-emerald)] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]'
                   : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--accent-brass)]'
               }`}
             >
               <UserCircle2 className="h-4 w-4 shrink-0" />
               <span className="hidden max-w-[96px] truncate sm:inline">
-                {firebaseUser
-                  ? firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Akun'
+                {currentUser
+                  ? currentUser.displayName || currentUser.email?.split('@')[0] || 'Akun'
                   : lang === 'id'
                     ? 'Masuk'
                     : 'Sign In'}
               </span>
             </button>
 
-            {userMenuOpen && firebaseUser && (
+            {userMenuOpen && currentUser && (
               <div className="absolute right-0 mt-2 w-56 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1.5 shadow-lg">
                 <div className="border-b border-[var(--border-divider)] px-2.5 py-2">
                   <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
-                    {firebaseUser.displayName || 'Pengguna Terdaftar'}
+                    {currentUser.displayName || 'Pengguna Terdaftar'}
                   </div>
                   <div className="truncate font-mono text-[10px] text-[var(--text-secondary)]">
-                    {firebaseUser.email}
+                    {currentUser.email}
                   </div>
                 </div>
                 <div className="py-1">
@@ -294,14 +294,16 @@ export function Navbar({
                   >
                     Kontribusi Info &amp; Catatan
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleGo('#/admin')}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-[2px] px-2.5 py-1.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
-                  >
-                    <Shield className="h-3.5 w-3.5 text-[var(--accent-brass)]" />
-                    <span>{isFirebaseAdmin ? 'Panel Admin (Firestore)' : 'Panel Admin'}</span>
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleGo('#/admin')}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-[2px] px-2.5 py-1.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
+                    >
+                      <Shield className="h-3.5 w-3.5 text-[var(--accent-brass)]" />
+                      <span>Panel Pengelola</span>
+                    </button>
+                  )}
                 </div>
                 <div className="border-t border-[var(--border-divider)] pt-1">
                   <button
@@ -360,15 +362,17 @@ export function Navbar({
                   {item.label}
                 </button>
               ))}
-            <button
-              type="button"
-              onClick={() => handleGo('#/admin')}
-              className={`cursor-pointer py-3 text-left text-[15px] ${
-                route.page === 'admin' ? 'font-medium text-[var(--accent-emerald)]' : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              Admin
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => handleGo('#/admin')}
+                className={`cursor-pointer py-3 text-left text-[15px] ${
+                  route.page === 'admin' ? 'font-medium text-[var(--accent-emerald)]' : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                Panel Pengelola
+              </button>
+            )}
           </nav>
         </div>
       )}
