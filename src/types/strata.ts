@@ -83,6 +83,8 @@ export interface HeritagePhotoV3 {
   kredit: string;
   tanggalFoto: string;
   isPrimary: boolean;
+  mediaType?: 'image' | 'video';
+  videoUrl?: string;
 }
 
 /** 4. Keterangan Detail */
@@ -137,6 +139,7 @@ export interface HeritageRecord {
   promptAtmosferAi: string;
 
   featuredHome: boolean;
+  carouselMode?: 'grid' | 'carousel' | '3d';
   updatedAt: string;
 }
 
@@ -158,6 +161,7 @@ export interface NewsArticle {
   relatedHeritageId: string;
   sumberDokumen: string;
   coverImageUrl?: string;
+  coverVideoUrl?: string;
   statusPublikasi: 'Publikasi' | 'Draf';
   updatedAt: string;
 }

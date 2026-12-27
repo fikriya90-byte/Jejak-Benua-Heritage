@@ -171,35 +171,152 @@ export function SiteDetailPage({
             </div>
           )}
 
-          {/* Photo Gallery or Honest Illustrative Cover Plate */}
+          {/* Media Display: Grid, Carousel or 3D Carousel with Video Auto-play */}
           {item.foto.length > 0 ? (
-            <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {item.foto.map((p, idx) => (
-                <figure
-                  key={p.id}
-                  className={idx === 0 && item.foto.length > 1 ? 'sm:col-span-2' : ''}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setLightboxUrl(p.src)}
-                    className="block w-full cursor-zoom-in overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
-                  >
-                    <img
-                      src={p.src}
-                      alt={p.caption || item.nama}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => handleImgErrorWithFallback(e, getHeritageEditorialPlate(item).src)}
-                      className="max-h-[440px] w-full object-cover"
-                    />
-                  </button>
-                  {(p.caption || p.kredit || p.sumberFoto) && (
-                    <figcaption className="mt-1.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                      {[p.caption, p.sumberFoto, p.kredit, p.tanggalFoto].filter(Boolean).join(' · ')}
-                    </figcaption>
-                  )}
-                </figure>
-              ))}
-            </div>
+            (() => {
+              const mode = item.carouselMode || 'grid';
+              const [activeIdx, setActiveIdx] = useState(0);
+
+              if (mode === 'carousel' && item.foto.length > 1) {
+                const curr = item.foto[activeIdx] || item.foto[0];
+                return (
+                  <div className="mt-8 space-y-3">
+                    <div className="relative overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                      <div className="aspect-[16/10] w-full bg-black">
+                        {curr.mediaType === 'video' && curr.videoUrl ? (
+                          <video src={curr.videoUrl} autoPlay muted loop playsInline className="h-full w-full object-cover" />
+                        ) : (
+                          <img
+                            src={curr.src}
+                            alt={curr.caption || item.nama}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => handleImgErrorWithFallback(e, getHeritageEditorialPlate(item).src)}
+                            className="h-full w-full object-cover cursor-zoom-in"
+                            onClick={() => setLightboxUrl(curr.src)}
+                          />
+                        )}
+                      </div>
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 text-white">
+                        <div className="font-serif text-[16px]">{curr.caption || item.nama}</div>
+                        {(curr.sumberFoto || curr.kredit) && (
+                          <div className="font-mono text-[11px] text-[#D0C7B8]">
+                            {[curr.sumberFoto, curr.kredit].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div className="flex gap-1.5 overflow-x-auto py-1">
+                        {item.foto.map((p, idx) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => setActiveIdx(idx)}
+                            className={`h-12 w-16 shrink-0 cursor-pointer overflow-hidden border ${
+                              activeIdx === idx ? 'border-[var(--accent-emerald)] ring-1 ring-[var(--accent-emerald)]' : 'border-[var(--border-hairline)] opacity-60'
+                            }`}
+                          >
+                            <img src={p.src} alt={p.caption || ''} className="h-full w-full object-cover" />
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex gap-2 font-mono text-[12px]">
+                        <button
+                          type="button"
+                          onClick={() => setActiveIdx((i) => (i === 0 ? item.foto.length - 1 : i - 1))}
+                          className="cursor-pointer border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1"
+                        >
+                          ← Prev
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveIdx((i) => (i === item.foto.length - 1 ? 0 : i + 1))}
+                          className="cursor-pointer border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1"
+                        >
+                          Next →
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (mode === '3d' && item.foto.length > 1) {
+                const curr = item.foto[activeIdx] || item.foto[0];
+                return (
+                  <div className="mt-8 space-y-4">
+                    <div className="relative perspective-[1200px] overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-center">
+                      <div className="mx-auto aspect-[16/10] max-w-[800px] transform-gpu transition-all duration-500 hover:rotate-y-2 hover:scale-[1.02] shadow-2xl bg-black overflow-hidden border border-[var(--accent-brass)]">
+                        {curr.mediaType === 'video' && curr.videoUrl ? (
+                          <video src={curr.videoUrl} autoPlay muted loop playsInline className="h-full w-full object-cover" />
+                        ) : (
+                          <img
+                            src={curr.src}
+                            alt={curr.caption || item.nama}
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover cursor-zoom-in"
+                            onClick={() => setLightboxUrl(curr.src)}
+                          />
+                        )}
+                      </div>
+                      <div className="mt-3 font-serif text-[18px] text-[var(--text-primary)]">
+                        {curr.caption || `${item.nama} (Tampilan 3D Arsip)`}
+                      </div>
+                      {curr.kredit && (
+                        <div className="font-mono text-[11px] text-[var(--text-secondary)]">Kredit: {curr.kredit}</div>
+                      )}
+                    </div>
+                    <div className="flex justify-center gap-2">
+                      {item.foto.map((p, idx) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setActiveIdx(idx)}
+                          className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] ${
+                            activeIdx === idx
+                              ? 'bg-[var(--accent-emerald)] text-white'
+                              : 'border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {idx + 1}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {item.foto.map((p, idx) => (
+                    <figure
+                      key={p.id}
+                      className={idx === 0 && item.foto.length > 1 ? 'sm:col-span-2' : ''}
+                    >
+                      <div className="overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)] bg-black">
+                        {p.mediaType === 'video' && p.videoUrl ? (
+                          <video src={p.videoUrl} autoPlay muted loop playsInline className="max-h-[440px] w-full object-cover" />
+                        ) : (
+                          <img
+                            src={p.src}
+                            alt={p.caption || item.nama}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => handleImgErrorWithFallback(e, getHeritageEditorialPlate(item).src)}
+                            className="max-h-[440px] w-full object-cover cursor-zoom-in"
+                            onClick={() => setLightboxUrl(p.src)}
+                          />
+                        )}
+                      </div>
+                      {(p.caption || p.kredit || p.sumberFoto) && (
+                        <figcaption className="mt-1.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                          {[p.caption, p.sumberFoto, p.kredit, p.tanggalFoto].filter(Boolean).join(' · ')}
+                        </figcaption>
+                      )}
+                    </figure>
+                  ))}
+                </div>
+              );
+            })()
           ) : (
             (() => {
               const plate = getHeritageEditorialPlate(item);

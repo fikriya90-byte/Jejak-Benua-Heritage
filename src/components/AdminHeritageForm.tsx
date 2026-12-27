@@ -345,19 +345,84 @@ export function AdminHeritageForm({
           <p className="font-mono text-[11px] text-[var(--text-secondary)]">{uploadNote}</p>
         )}
 
+        {/* Pilihan Mode Tampilan Foto & Video */}
+        {form.foto.length > 1 && (
+          <div className="flex items-center gap-3 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
+            <span className="font-mono text-[11px] uppercase text-[var(--text-secondary)]">Mode Tampilan Media:</span>
+            <div className="flex gap-2 font-mono text-[11.5px]">
+              {(['grid', 'carousel', '3d'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, carouselMode: mode }))}
+                  className={`cursor-pointer rounded-[2px] px-2.5 py-1 uppercase ${
+                    (form.carouselMode ?? 'grid') === mode
+                      ? 'bg-[var(--accent-emerald)] font-medium text-white'
+                      : 'border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {mode === 'grid' ? 'Grid Standar' : mode === 'carousel' ? 'Korsel Slider' : 'Korsel 3D'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {form.foto.length > 0 && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {form.foto.map((p) => (
               <div key={p.id} className="border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
-                <div className="aspect-[4/3] w-full overflow-hidden border border-[var(--border-divider)]">
-                  <img src={p.src} alt={p.caption || 'Foto arsip'} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                <div className="aspect-[4/3] w-full overflow-hidden border border-[var(--border-divider)] bg-black">
+                  {p.mediaType === 'video' && p.videoUrl ? (
+                    <video
+                      src={p.videoUrl}
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <img src={p.src} alt={p.caption || 'Foto arsip'} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                  )}
                 </div>
                 <div className="mt-2 grid grid-cols-1 gap-2">
+                  <div className="flex items-center gap-2 pt-1 font-mono text-[11.5px]">
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="radio"
+                        name={`media-type-${p.id}`}
+                        checked={!p.mediaType || p.mediaType === 'image'}
+                        onChange={() => updatePhotoMeta(p.id, { mediaType: 'image' })}
+                      />
+                      <span>Foto</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="radio"
+                        name={`media-type-${p.id}`}
+                        checked={p.mediaType === 'video'}
+                        onChange={() => updatePhotoMeta(p.id, { mediaType: 'video' })}
+                      />
+                      <span>Video (Auto Play)</span>
+                    </label>
+                  </div>
+
+                  {p.mediaType === 'video' && (
+                    <input
+                      type="url"
+                      value={p.videoUrl ?? ''}
+                      onChange={(e) => updatePhotoMeta(p.id, { videoUrl: e.target.value })}
+                      placeholder="URL Video MP4 / WebM (https://...)"
+                      className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-1 text-[12px]"
+                    />
+                  )}
+
                   <input
                     type="text"
                     value={p.caption}
                     onChange={(e) => updatePhotoMeta(p.id, { caption: e.target.value })}
-                    placeholder="Caption foto"
+                    placeholder="Caption / Nama Media"
                     className="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-1 text-[12px]"
                   />
                   <div className="grid grid-cols-2 gap-2">
