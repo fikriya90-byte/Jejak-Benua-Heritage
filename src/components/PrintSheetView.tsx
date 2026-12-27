@@ -13,7 +13,7 @@ const QR_TARGETS = [
   { labelId: 'Beranda Utama', labelEn: 'Home Page', hash: '#/' },
   { labelId: 'Indeks & Peta', labelEn: 'Index & Map', hash: '#/indeks' },
   { labelId: 'Portal Aduan', labelEn: 'Report Portal', hash: '#/aduan' },
-  { labelId: 'Dukungan Donasi', labelEn: 'Support & Donate', hash: '#/donasi' },
+  { labelId: 'Kontribusi Info', labelEn: 'Contribute Info', hash: '#/kontribusi' },
 ];
 
 export function PrintSheetView({ lang, onBack }: PrintSheetViewProps) {

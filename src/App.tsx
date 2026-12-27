@@ -147,7 +147,7 @@ function parseHash(): StrataRoute {
   if (cleanPath === '/aduan') {
     return { page: 'aduan' };
   }
-  if (cleanPath === '/donasi') {
+  if (cleanPath === '/kontribusi' || cleanPath === '/donasi') {
     return { page: 'donasi' };
   }
   if (cleanPath === '/masuk') {
@@ -664,7 +664,7 @@ export default function App() {
           ) : (
             <div className="mx-auto max-w-xl px-5 py-20 text-center">
               <h1 className="font-serif text-3xl text-[var(--text-primary)]">
-                {lang === 'id' ? 'Halaman Donasi Dinonaktifkan' : 'Donations Disabled'}
+                {lang === 'id' ? 'Halaman Kontribusi Dinonaktifkan' : 'Contributions Disabled'}
               </h1>
               <p className="mt-2 text-[14px] text-[var(--text-secondary)]">
                 {lang === 'id'
@@ -712,10 +712,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('#/donasi')}
+                    onClick={() => navigate('#/kontribusi')}
                     className="cursor-pointer border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2 text-[13px] text-[var(--text-primary)] hover:border-[var(--text-primary)]"
                   >
-                    {lang === 'id' ? 'Donasi' : 'Donate'}
+                    {lang === 'id' ? 'Kontribusi Info' : 'Contribute Info'}
                   </button>
                   <button
                     type="button"
@@ -832,8 +832,8 @@ export default function App() {
               </li>
               {snapshot.settings.enableDonationTab && (
                 <li>
-                  <button type="button" onClick={() => navigate('#/donasi')} className="cursor-pointer hover:text-[var(--accent-emerald)]">
-                    {lang === 'id' ? 'Donasi' : 'Donate'}
+                  <button type="button" onClick={() => navigate('#/kontribusi')} className="cursor-pointer hover:text-[var(--accent-emerald)]">
+                    {lang === 'id' ? 'Kontribusi Info' : 'Contribute Info'}
                   </button>
                 </li>
               )}

@@ -206,14 +206,24 @@ export interface CitizenReportRecord {
   updatedAt: string;
 }
 
-export type DonationMethod = 'Transfer Bank' | 'QRIS' | 'E-Wallet' | 'Lainnya';
+export type ContributionCategory =
+  | 'Informasi Terbaru'
+  | 'Catatan & Sejarah Lokal'
+  | 'Foto / Dokumen Arsip'
+  | 'Koreksi / Pelengkap Data'
+  | 'Lainnya';
+
+export type DonationMethod = ContributionCategory;
 
 export type DonationStatus = 'Menunggu Verifikasi' | 'Terverifikasi' | 'Ditolak';
 
 export interface DonationRecord {
   id: string;
-  nominal: number;
-  metode: DonationMethod;
+  judulInformasi: string;
+  jenisKontribusi: ContributionCategory;
+  kabKota: string;
+  objekTerkait: string;
+  sumberReferensi: string;
   namaDonatur: string;
   isAnonim: boolean;
   pesan: string;
@@ -223,6 +233,8 @@ export interface DonationRecord {
   ownerId: string;
   createdAt: string;
   updatedAt: string;
+  nominal?: number;
+  metode?: string;
 }
 
 export type StudyMaterialCategory =

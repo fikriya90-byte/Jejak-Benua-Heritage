@@ -150,8 +150,8 @@ export function AuthGate({
             </h2>
             <p className="mt-2.5 text-[13px] leading-relaxed text-[#DDD7C8]">
               {lang === 'id'
-                ? 'Satu akun untuk melapor ODCB (bisa anonim), memantau donasi, dan membuka lima modul Ruang Kajian.'
-                : 'One account to report ODCB findings, track donations, and explore five Study Room tools.'}
+                ? 'Satu akun untuk melapor ODCB (bisa anonim), mengirim kontribusi info & catatan, dan membuka Ruang Kajian.'
+                : 'One account to report ODCB findings, submit archive updates & notes, and explore Study Room tools.'}
             </p>
           </div>
         </div>
@@ -188,7 +188,7 @@ export function AuthGate({
             {featureDescription ||
               (mode === 'forgot'
                 ? 'Masukkan email terdaftar Anda untuk menerima tautan pemulihan kata sandi.'
-                : 'Masuk untuk mengakses portal Aduan, Donasi Pelestarian, dan Ruang Kajian.')}
+                : 'Masuk untuk mengakses portal Aduan, Kontribusi Info & Catatan, dan Ruang Kajian.')}
           </p>
         </div>
 

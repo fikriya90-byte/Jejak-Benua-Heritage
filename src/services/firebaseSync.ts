@@ -23,7 +23,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { DEFAULT_SETTINGS, SEED_AI_PRESETS } from '../data/seedData';
+import { DEFAULT_SETTINGS, SEED_AI_PRESETS, upgradeLegacyMonetarySettings } from '../data/seedData';
 import {
   auth,
   db,
@@ -34,7 +34,7 @@ import {
 import {
   AiPreset,
   CitizenReportRecord,
-  DonationMethod,
+  ContributionCategory,
   DonationRecord,
   DonationStatus,
   HeritagePhotoV3,
@@ -520,6 +520,7 @@ export async function fetchPublicCloudSnapshot(
         updatedAt: new Date().toISOString(),
       };
     }
+    settings = upgradeLegacyMonetarySettings(settings);
 
     const cloudHeritageIds = new Set(cloudHeritages.map((h) => h.id));
     const mergedHeritages: HeritageRecord[] = [...cloudHeritages];
@@ -1304,31 +1305,44 @@ export async function deleteReportFromFirestore(idRaw: string): Promise<void> {
 }
 
 // ============================================================
-// DONATIONS / DONASI PELESTARIAN
+// INFORMATION & RECORD CONTRIBUTIONS / KONTRIBUSI INFORMASI
 // ============================================================
+const VALID_CONTRIBUTION_CATEGORIES: ContributionCategory[] = [
+  'Informasi Terbaru',
+  'Catatan & Sejarah Lokal',
+  'Foto / Dokumen Arsip',
+  'Koreksi / Pelengkap Data',
+  'Lainnya',
+];
+
 export async function submitDonationToFirestore(
   payload: {
-    nominal: number;
-    metode: DonationMethod;
+    judulInformasi: string;
+    jenisKontribusi: ContributionCategory;
+    kabKota?: string;
+    objekTerkait?: string;
+    sumberReferensi?: string;
     namaDonatur?: string;
     isAnonim: boolean;
-    pesan?: string;
+    pesan: string;
     buktiUrl?: string;
   },
   user: User
 ): Promise<string> {
-  const id = `don-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = `info-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const isAnonim = Boolean(payload.isAnonim);
-  const nominal = Math.max(1000, Math.min(1000000000, Math.round(Number(payload.nominal) || 0)));
 
   try {
     await setDoc(doc(db, 'donations', id), {
       id,
-      nominal,
-      metode: payload.metode,
-      namaDonatur: isAnonim ? 'Anonim' : clampStr(payload.namaDonatur || user.displayName || 'Donatur', 120),
+      judulInformasi: clampStr(payload.judulInformasi, 200),
+      jenisKontribusi: payload.jenisKontribusi,
+      kabKota: clampStr(payload.kabKota, 80),
+      objekTerkait: clampStr(payload.objekTerkait, 200),
+      sumberReferensi: clampStr(payload.sumberReferensi, 300),
+      namaDonatur: isAnonim ? 'Anonim' : clampStr(payload.namaDonatur || user.displayName || 'Kontributor', 120),
       isAnonim,
-      pesan: clampStr(payload.pesan, 800),
+      pesan: clampStr(payload.pesan, 3000),
       buktiUrl: safeHttpsUrl(payload.buktiUrl, 800),
       status: 'Menunggu Verifikasi',
       catatanAdmin: '',
@@ -1344,11 +1358,23 @@ export async function submitDonationToFirestore(
 
 function mapDonationDoc(id: string, data: Record<string, unknown>): DonationRecord {
   const isAnonim = Boolean(data.isAnonim);
+  const rawCat = String(data.jenisKontribusi ?? '');
+  const jenisKontribusi = VALID_CONTRIBUTION_CATEGORIES.includes(rawCat as ContributionCategory)
+    ? (rawCat as ContributionCategory)
+    : 'Informasi Terbaru';
+  const legacyNominal = typeof data.nominal === 'number' ? data.nominal : undefined;
+  const legacyMetode = typeof data.metode === 'string' ? data.metode : undefined;
+
   return {
     id,
-    nominal: typeof data.nominal === 'number' ? data.nominal : 0,
-    metode: (data.metode ?? 'Transfer Bank') as DonationMethod,
-    namaDonatur: isAnonim ? 'Anonim' : String(data.namaDonatur ?? 'Donatur'),
+    judulInformasi:
+      String(data.judulInformasi ?? '').trim() ||
+      (legacyNominal ? `Catatan Terdahulu (${legacyMetode || 'Arsip'})` : 'Kontribusi Informasi'),
+    jenisKontribusi,
+    kabKota: String(data.kabKota ?? ''),
+    objekTerkait: String(data.objekTerkait ?? ''),
+    sumberReferensi: String(data.sumberReferensi ?? ''),
+    namaDonatur: isAnonim ? 'Anonim' : String(data.namaDonatur ?? 'Kontributor'),
     isAnonim,
     pesan: String(data.pesan ?? ''),
     buktiUrl: String(data.buktiUrl ?? ''),
@@ -1357,6 +1383,8 @@ function mapDonationDoc(id: string, data: Record<string, unknown>): DonationReco
     ownerId: String(data.ownerId ?? ''),
     createdAt: toIsoString(data.createdAt),
     updatedAt: toIsoString(data.updatedAt),
+    nominal: legacyNominal,
+    metode: legacyMetode,
   };
 }
 

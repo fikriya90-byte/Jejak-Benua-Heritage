@@ -1,4 +1,10 @@
-import { createSeedSnapshot, DEFAULT_SETTINGS, SEED_AI_PRESETS, SOURCE_DOC_2020 } from '../data/seedData';
+import {
+  createSeedSnapshot,
+  DEFAULT_SETTINGS,
+  SEED_AI_PRESETS,
+  SOURCE_DOC_2020,
+  upgradeLegacyMonetarySettings,
+} from '../data/seedData';
 import {
   CloudConfig,
   HeritageForm,
@@ -386,6 +392,8 @@ export function migrateSnapshotToV3(raw: unknown): StrataStoreSnapshot | null {
     updatedAt: new Date().toISOString(),
   };
 
+  const upgradedSettings = upgradeLegacyMonetarySettings(settings);
+
   const aiPresets = Array.isArray(src.aiPresets) && src.aiPresets.length > 0
     ? (src.aiPresets as StrataStoreSnapshot['aiPresets'])
     : SEED_AI_PRESETS;
@@ -401,7 +409,7 @@ export function migrateSnapshotToV3(raw: unknown): StrataStoreSnapshot | null {
     articles: migratedArticles,
     aiPresets,
     studyMaterials,
-    settings,
+    settings: upgradedSettings,
   };
 }
 

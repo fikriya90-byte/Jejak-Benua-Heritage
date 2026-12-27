@@ -307,15 +307,35 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidContributionPayload(data) {
+      return data.judulInformasi is string && data.judulInformasi.size() >= 1 && data.judulInformasi.size() <= 200 &&
+        data.jenisKontribusi is string && data.jenisKontribusi in [
+          'Informasi Terbaru',
+          'Catatan & Sejarah Lokal',
+          'Foto / Dokumen Arsip',
+          'Koreksi / Pelengkap Data',
+          'Lainnya'
+        ] &&
+        isOptionalString(data, 'kabKota', 80) &&
+        isOptionalString(data, 'objekTerkait', 200) &&
+        isOptionalString(data, 'sumberReferensi', 300) &&
+        data.pesan is string && data.pesan.size() >= 1 && data.pesan.size() <= 3000;
+    }
+
+    function isValidLegacyDonationPayload(data) {
+      return 'nominal' in data &&
+        data.nominal is number && data.nominal >= 1000 && data.nominal <= 1000000000 &&
+        data.metode is string && data.metode in ['Transfer Bank', 'QRIS', 'E-Wallet', 'Lainnya'] &&
+        isOptionalString(data, 'pesan', 800);
+    }
+
     function isValidDonation(data) {
       return data is map &&
         data.id is string && isValidId(data.id) &&
-        data.nominal is number && data.nominal >= 1000 && data.nominal <= 1000000000 &&
-        data.metode is string && data.metode in ['Transfer Bank', 'QRIS', 'E-Wallet', 'Lainnya'] &&
+        (isValidContributionPayload(data) || isValidLegacyDonationPayload(data)) &&
         isOptionalString(data, 'namaDonatur', 120) &&
         data.isAnonim is bool &&
         (!data.isAnonim || !('namaDonatur' in data) || data.namaDonatur == '' || data.namaDonatur == 'Anonim') &&
-        isOptionalString(data, 'pesan', 800) &&
         isOptionalHttpsUrl(data, 'buktiUrl', 800) &&
         data.status is string && data.status in ['Menunggu Verifikasi', 'Terverifikasi', 'Ditolak'] &&
         isOptionalString(data, 'catatanAdmin', 800) &&
@@ -608,7 +628,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(reportId);
     }
 
-    // --- Donations / Donasi Pelestarian ---
+    // --- Information & Record Contributions / Kontribusi Informasi & Catatan ---
     match /donations/{donationId} {
       allow get: if isValidId(donationId) && isSignedIn() && (
         resource.data.ownerId == request.auth.uid || isAdmin()
@@ -619,12 +639,14 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         isValidId(donationId) &&
         isValidDonation(incoming()) &&
+        isValidContributionPayload(incoming()) &&
         incoming().keys().hasAll([
-          'id', 'nominal', 'metode', 'isAnonim', 'status', 'ownerId', 'createdAt', 'updatedAt'
+          'id', 'judulInformasi', 'jenisKontribusi', 'pesan', 'isAnonim', 'status', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'id', 'nominal', 'metode', 'namaDonatur', 'isAnonim', 'pesan',
-          'buktiUrl', 'status', 'catatanAdmin', 'ownerId', 'createdAt', 'updatedAt'
+          'id', 'judulInformasi', 'jenisKontribusi', 'kabKota', 'objekTerkait',
+          'sumberReferensi', 'namaDonatur', 'isAnonim', 'pesan', 'buktiUrl',
+          'status', 'catatanAdmin', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         incoming().id == donationId &&
         incoming().status == 'Menunggu Verifikasi' &&

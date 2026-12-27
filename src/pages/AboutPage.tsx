@@ -208,12 +208,12 @@ export function AboutPage({ lang, settings, onNavigate }: AboutPageProps) {
         </div>
       </section>
 
-      {/* 3. Partisipasi Publik: Aduan & Donasi */}
+      {/* 3. Partisipasi Publik: Aduan & Kontribusi Informasi */}
       <section className="py-9">
         <h2 className="font-serif text-[25px] font-normal text-[var(--text-primary)]">
           {lang === 'id'
-            ? settings?.aboutParticipationTitle || 'Partisipasi & Dukungan Publik'
-            : 'Public Participation & Support'}
+            ? settings?.aboutParticipationTitle || 'Partisipasi & Kontribusi Pengetahuan'
+            : 'Public Participation & Knowledge Contribution'}
         </h2>
         <div
           className={`mt-5 grid grid-cols-1 gap-4 ${
@@ -246,19 +246,19 @@ export function AboutPage({ lang, settings, onNavigate }: AboutPageProps) {
               <div className="flex items-center gap-2 text-[var(--accent-brass)]">
                 <HeartHandshake className="h-4 w-4" />
                 <h3 className="font-serif text-[21px] text-[var(--text-primary)]">
-                  {settings?.aboutDonasiCardTitle || 'Donasi Pelestarian Arsip'}
+                  {settings?.aboutDonasiCardTitle || 'Kontribusi Informasi & Catatan'}
                 </h3>
               </div>
               <p className="mt-2 text-[14px] leading-relaxed text-[var(--text-secondary)]">
                 {settings?.aboutDonasiCardDesc ||
-                  'Dukung keberlanjutan dokumentasi lapangan, digitalisasi katalog, dan penyusunan materi edukasi cagar budaya di Provinsi Kalimantan Timur.'}
+                  'Bagikan informasi terbaru mengenai kondisi situs, catatan sejarah lisan, foto arsip lama, maupun referensi pustaka untuk memperkaya arsip Kalimantan Timur.'}
               </p>
               <button
                 type="button"
-                onClick={() => onNavigate('#/donasi')}
+                onClick={() => onNavigate('#/kontribusi')}
                 className="mt-4 inline-flex cursor-pointer items-center gap-1.5 border-b border-[var(--accent-emerald)] pb-0.5 text-[13.5px] font-medium text-[var(--accent-emerald)]"
               >
-                <span>Lihat Info Donasi</span>
+                <span>Kirim Informasi &amp; Catatan</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>

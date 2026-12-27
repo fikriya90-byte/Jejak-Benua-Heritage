@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
-import { Check, CheckCircle2, Copy, EyeOff, HeartHandshake, History, RefreshCw } from 'lucide-react';
+import {
+  BookOpenText,
+  Camera,
+  Check,
+  CheckCircle2,
+  Copy,
+  EyeOff,
+  FilePlus2,
+  FileText,
+  History,
+  PenLine,
+  RefreshCw,
+} from 'lucide-react';
 import { AuthGate } from '../components/AuthGate';
 import { EDITORIAL_VISUALS } from '../data/editorialVisuals';
 import { copyTextToClipboard, handleImgErrorWithFallback, isSafeExternalUrl } from '../lib/safeUrl';
@@ -9,9 +21,10 @@ import {
   submitDonationToFirestore,
 } from '../services/firebaseSync';
 import {
-  DonationMethod,
+  ContributionCategory,
   DonationRecord,
   DonationStatus,
+  KALTIM_REGENCIES,
   Language,
   SiteSettings,
 } from '../types/strata';
@@ -22,18 +35,33 @@ interface DonasiPageProps {
   settings: SiteSettings;
 }
 
-const PRESET_AMOUNTS = [25000, 50000, 100000, 250000, 500000];
-const METHODS: DonationMethod[] = ['Transfer Bank', 'QRIS', 'E-Wallet', 'Lainnya'];
+const CONTRIBUTION_CATEGORIES: {
+  value: ContributionCategory;
+  hint: string;
+}[] = [
+  {
+    value: 'Informasi Terbaru',
+    hint: 'Kabar kondisi terkini situs, akses lokasi, atau kegiatan pelestarian.',
+  },
+  {
+    value: 'Catatan & Sejarah Lokal',
+    hint: 'Tuturan lisan, riwayat bangunan/keluarga, atau naskah kronik daerah.',
+  },
+  {
+    value: 'Foto / Dokumen Arsip',
+    hint: 'Tautan foto lawas, peta lama, surat keputusan, atau kliping koran.',
+  },
+  {
+    value: 'Koreksi / Pelengkap Data',
+    hint: 'Perbaikan nama objek, periodisasi, bahan material, atau ukuran fisik.',
+  },
+  {
+    value: 'Lainnya',
+    hint: 'Referensi buku, jurnal akademik, atau informasi relevan lainnya.',
+  },
+];
 
-function formatRupiah(n: number): string {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(n || 0);
-}
-
-function donationStatusClass(status: DonationStatus): string {
+function statusBadgeClass(status: DonationStatus): string {
   if (status === 'Terverifikasi') {
     return 'border-[var(--status-ditetapkan-border)] bg-[var(--status-ditetapkan-bg)] text-[var(--status-ditetapkan-fg)]';
   }
@@ -43,17 +71,25 @@ function donationStatusClass(status: DonationStatus): string {
   return 'border-[var(--status-odcb-border)] bg-[var(--status-odcb-bg)] text-[var(--status-odcb-fg)]';
 }
 
+function formatStatusLabel(status: DonationStatus): string {
+  if (status === 'Terverifikasi') return 'Terverifikasi & Dicatat';
+  if (status === 'Ditolak') return 'Ditolak / Perlu Revisi';
+  return 'Menunggu Peninjauan';
+}
+
 export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
   const [tab, setTab] = useState<'form' | 'history'>('form');
-  const [nominalInput, setNominalInput] = useState<string>('50000');
-  const nominal = Number(nominalInput) || 0;
-  const [metode, setMetode] = useState<DonationMethod>('Transfer Bank');
+  const [jenisKontribusi, setJenisKontribusi] =
+    useState<ContributionCategory>('Informasi Terbaru');
+  const [judulInformasi, setJudulInformasi] = useState('');
+  const [kabKota, setKabKota] = useState('');
+  const [objekTerkait, setObjekTerkait] = useState('');
+  const [sumberReferensi, setSumberReferensi] = useState('');
   const [isAnonim, setIsAnonim] = useState(false);
   const [namaDonatur, setNamaDonatur] = useState('');
   const [pesan, setPesan] = useState('');
   const [buktiUrl, setBuktiUrl] = useState('');
-  const [copiedAcc, setCopiedAcc] = useState(false);
-  const [qrisBroken, setQrisBroken] = useState(false);
+  const [copiedContact, setCopiedContact] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -62,10 +98,6 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
   const [history, setHistory] = useState<DonationRecord[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState('');
-
-  useEffect(() => {
-    setQrisBroken(false);
-  }, [settings.donationQrisUrl]);
 
   useEffect(() => {
     if (firebaseUser?.displayName && !namaDonatur) {
@@ -82,7 +114,7 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
       setHistory(list);
     } catch (err) {
       setHistoryError(
-        `Gagal memuat riwayat donasi: ${err instanceof Error ? err.message : String(err)}`
+        `Gagal memuat riwayat kontribusi: ${err instanceof Error ? err.message : String(err)}`
       );
     } finally {
       setLoadingHistory(false);
@@ -99,18 +131,18 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
     return (
       <AuthGate
         lang={lang}
-        featureTitle="Donasi Pelestarian · Wajib Masuk"
-        featureDescription="Silakan masuk dengan Email atau Google untuk mengirim konfirmasi dukungan pelestarian arsip dan memantau status verifikasinya."
+        featureTitle="Kontribusi Informasi & Catatan · Wajib Masuk"
+        featureDescription="Silakan masuk dengan Email atau Google untuk mengirimkan informasi terbaru, catatan sejarah lokal, atau dokumentasi arsip serta memantau status peninjauannya."
       />
     );
   }
 
-  const copyAccount = async () => {
+  const copyContact = async () => {
     if (!settings.donationAccountNumber) return;
     const ok = await copyTextToClipboard(settings.donationAccountNumber);
     if (ok) {
-      setCopiedAcc(true);
-      setTimeout(() => setCopiedAcc(false), 1800);
+      setCopiedContact(true);
+      setTimeout(() => setCopiedContact(false), 1800);
     }
   };
 
@@ -118,12 +150,17 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
-    if (!nominal || nominal < 1000) {
-      setErrorMsg('Nominal dukungan minimal Rp 1.000.');
+
+    if (!judulInformasi.trim()) {
+      setErrorMsg('Judul atau topik informasi wajib diisi.');
+      return;
+    }
+    if (!pesan.trim()) {
+      setErrorMsg('Isi informasi atau catatan terbaru wajib diisi.');
       return;
     }
     if (buktiUrl.trim() && !isSafeExternalUrl(buktiUrl)) {
-      setErrorMsg('Tautan bukti transfer harus diawali https:// yang valid.');
+      setErrorMsg('Tautan lampiran atau dokumentasi harus diawali https:// yang valid.');
       return;
     }
 
@@ -131,8 +168,11 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
     try {
       await submitDonationToFirestore(
         {
-          nominal,
-          metode,
+          judulInformasi: judulInformasi.trim(),
+          jenisKontribusi,
+          kabKota: kabKota.trim(),
+          objekTerkait: objekTerkait.trim(),
+          sumberReferensi: sumberReferensi.trim(),
           isAnonim,
           namaDonatur: isAnonim ? 'Anonim' : namaDonatur.trim(),
           pesan: pesan.trim(),
@@ -141,13 +181,16 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
         firebaseUser
       );
       setSuccessMsg(
-        'Terima kasih! Konfirmasi donasi Anda telah tercatat dan menunggu verifikasi pengelola.'
+        'Terima kasih! Kontribusi informasi dan catatan Anda telah dikirim untuk ditinjau pengelola arsip.'
       );
+      setJudulInformasi('');
+      setObjekTerkait('');
+      setSumberReferensi('');
       setPesan('');
       setBuktiUrl('');
     } catch (err) {
       setErrorMsg(
-        `Gagal mengirim konfirmasi: ${err instanceof Error ? err.message : String(err)}`
+        `Gagal mengirim kontribusi: ${err instanceof Error ? err.message : String(err)}`
       );
     } finally {
       setSubmitting(false);
@@ -171,10 +214,10 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
         <div className="absolute inset-0 flex items-end">
           <div className="max-w-3xl p-6 md:p-9">
             <p className="font-mono text-[11px] tracking-[0.08em] text-[#E4CFA3]">
-              {settings.donationPageLabel || 'Dukungan & Konservasi Arsip'}
+              {settings.donationPageLabel || 'Partisipasi Pengetahuan & Arsip Warga'}
             </p>
             <h1 className="mt-2 font-serif text-[30px] font-normal leading-tight text-[#FAF7F0] md:text-[40px]">
-              {settings.donationTitle}
+              {settings.donationTitle || 'Kontribusi Informasi & Catatan Terbaru'}
             </h1>
             <p className="mt-2.5 max-w-[66ch] text-[14.5px] leading-relaxed text-[#E4DFD4]">
               {settings.donationDescription}
@@ -194,8 +237,8 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <HeartHandshake className="h-4 w-4" />
-          <span>Salurkan &amp; Konfirmasi</span>
+          <FilePlus2 className="h-4 w-4" />
+          <span>Kirim Informasi &amp; Catatan</span>
         </button>
         <button
           type="button"
@@ -207,63 +250,86 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
           }`}
         >
           <History className="h-4 w-4" />
-          <span>Riwayat Donasi Saya</span>
+          <span>Riwayat Kontribusi Saya</span>
         </button>
       </div>
 
       {tab === 'form' ? (
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Payment Channel Card */}
+          {/* Editorial Guide Card (Information & Notes — No Money) */}
           <div className="space-y-4 lg:col-span-5">
             <div className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-6">
               <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--accent-brass)]">
-                Rekening Resmi Pengelola
+                Panduan Kontribusi Pengetahuan
               </div>
-              <div className="mt-3 font-serif text-[22px] text-[var(--text-primary)]">
-                {settings.donationBankName || 'Belum dikonfigurasi'}
-              </div>
-              {settings.donationAccountNumber ? (
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2">
-                  <span className="font-mono text-[16px] font-medium tabular-nums text-[var(--text-primary)]">
-                    {settings.donationAccountNumber}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void copyAccount()}
-                    className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] text-[var(--accent-emerald)] hover:underline"
-                  >
-                    {copiedAcc ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copiedAcc ? 'Disalin' : 'Salin'}</span>
-                  </button>
-                </div>
-              ) : (
-                <p className="mt-2 font-mono text-[11px] text-[var(--text-secondary)]">
-                  Nomor rekening dapat ditambahkan oleh Admin melalui menu Pengaturan CMS.
-                </p>
-              )}
-              {settings.donationAccountHolder && (
-                <p className="mt-2 text-[13px] text-[var(--text-secondary)]">
-                  a.n. <strong className="text-[var(--text-primary)]">{settings.donationAccountHolder}</strong>
+              <h2 className="mt-2 font-serif text-[22px] leading-snug text-[var(--text-primary)]">
+                Apa yang Dapat Anda Bagikan?
+              </h2>
+              {settings.donationBankName && (
+                <p className="mt-2 font-mono text-[11px] leading-relaxed text-[var(--accent-emerald)]">
+                  Fokus Kurasi: {settings.donationBankName}
                 </p>
               )}
 
-              {settings.donationQrisUrl && (
-                <div className="mt-5 border-t border-[var(--border-divider)] pt-4 text-center">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                    Pindai QRIS
-                  </div>
-                  {qrisBroken ? (
-                    <p className="mt-2 font-mono text-[11px] text-[var(--status-redacted-fg)]">
-                      Gambar QRIS gagal dimuat. Gunakan nomor rekening di atas.
+              <ul className="mt-4 space-y-3 border-t border-[var(--border-divider)] pt-4 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                <li className="flex items-start gap-2.5">
+                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-emerald)]" />
+                  <span>
+                    <strong className="text-[var(--text-primary)]">Informasi Terbaru:</strong>{' '}
+                    pembaruan kondisi fisik, pemugaran, atau perubahan status pengelolaan situs.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <BookOpenText className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-emerald)]" />
+                  <span>
+                    <strong className="text-[var(--text-primary)]">Catatan &amp; Sejarah Lokal:</strong>{' '}
+                    tuturan tokoh adat, arsip keluarga, toponimi wilayah, atau sejarah bangunan.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Camera className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-emerald)]" />
+                  <span>
+                    <strong className="text-[var(--text-primary)]">Foto &amp; Dokumen Arsip:</strong>{' '}
+                    tautan foto lawas, peta lama, SK penetapan, atau terbitan cetak langka.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <PenLine className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-emerald)]" />
+                  <span>
+                    <strong className="text-[var(--text-primary)]">Koreksi &amp; Pelengkap:</strong>{' '}
+                    ejaan nama lokal, ukuran, bahan material, atau tahun pencatatan yang lebih akurat.
+                  </span>
+                </li>
+              </ul>
+
+              {(settings.donationAccountHolder || settings.donationAccountNumber) && (
+                <div className="mt-5 border-t border-[var(--border-divider)] pt-4">
+                  {settings.donationAccountHolder && (
+                    <p className="text-[12.5px] text-[var(--text-secondary)]">
+                      Kurator:{' '}
+                      <strong className="text-[var(--text-primary)]">
+                        {settings.donationAccountHolder}
+                      </strong>
                     </p>
-                  ) : (
-                    <img
-                      src={settings.donationQrisUrl}
-                      alt="QRIS Donasi Jejak Benua Heritage"
-                      referrerPolicy="no-referrer"
-                      onError={() => setQrisBroken(true)}
-                      className="mx-auto mt-2 max-h-60 rounded-[2px] border border-[var(--border-hairline)] bg-white p-2 object-contain"
-                    />
+                  )}
+                  {settings.donationAccountNumber && (
+                    <div className="mt-2 flex items-center justify-between gap-2 rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2">
+                      <span className="truncate font-mono text-[12px] text-[var(--text-primary)]">
+                        {settings.donationAccountNumber}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void copyContact()}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-mono text-[11px] text-[var(--accent-emerald)] hover:underline"
+                      >
+                        {copiedContact ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedContact ? 'Disalin' : 'Salin'}</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
@@ -276,7 +342,7 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
             </div>
           </div>
 
-          {/* Confirmation Form */}
+          {/* Information & Notes Form */}
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5 lg:col-span-7">
             {successMsg && (
               <div className="flex items-start gap-2 rounded-[3px] border border-[var(--status-ditetapkan-border)] bg-[var(--status-ditetapkan-bg)] p-3.5 text-[13px] text-[var(--status-ditetapkan-fg)]">
@@ -292,54 +358,127 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
 
             <div>
               <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                Pilih Nominal (IDR)
+                Jenis Informasi / Catatan *
               </label>
               <div className="mt-2 flex flex-wrap gap-2">
-                {PRESET_AMOUNTS.map((amt) => (
+                {CONTRIBUTION_CATEGORIES.map((cat) => (
                   <button
-                    key={amt}
+                    key={cat.value}
                     type="button"
-                    onClick={() => setNominalInput(String(amt))}
-                    className={`cursor-pointer rounded-[2px] border px-3 py-1.5 font-mono text-[12px] transition-colors ${
-                      nominal === amt
+                    onClick={() => setJenisKontribusi(cat.value)}
+                    className={`cursor-pointer rounded-[2px] border px-3 py-1.5 font-mono text-[11.5px] transition-colors ${
+                      jenisKontribusi === cat.value
                         ? 'border-[var(--accent-emerald)] bg-[var(--accent-emerald)] text-white'
                         : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--accent-brass)]'
                     }`}
                   >
-                    {formatRupiah(amt)}
+                    {cat.value}
                   </button>
                 ))}
               </div>
+              <p className="mt-1.5 text-[12px] text-[var(--text-secondary)]">
+                {CONTRIBUTION_CATEGORIES.find((c) => c.value === jenisKontribusi)?.hint}
+              </p>
+            </div>
+
+            <div>
+              <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                Judul / Topik Informasi Terbaru *
+              </label>
               <input
-                type="number"
-                min={1000}
-                step={1000}
+                type="text"
                 required
-                value={nominalInput}
-                onChange={(e) => setNominalInput(e.target.value)}
-                className="mt-3 w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono text-[15px] tabular-nums text-[var(--text-primary)] outline-none focus:border-[var(--accent-emerald)]"
+                maxLength={200}
+                value={judulInformasi}
+                onChange={(e) => setJudulInformasi(e.target.value)}
+                placeholder="Mis. Foto Masjid Sirap Tahun 1978 / Catatan Pemugaran Situs..."
+                className="mt-1 w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-emerald)]"
               />
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                  Metode Pembayaran
+                  Kabupaten / Kota Terkait (Opsional)
                 </label>
                 <select
-                  value={metode}
-                  onChange={(e) => setMetode(e.target.value as DonationMethod)}
+                  value={kabKota}
+                  onChange={(e) => setKabKota(e.target.value)}
                   className="mt-1 w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-emerald)]"
                 >
-                  {METHODS.map((m) => (
-                    <option key={m} value={m}>{m}</option>
+                  <option value="">Lintas Wilayah / Umum Kaltim</option>
+                  {KALTIM_REGENCIES.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
                   ))}
                 </select>
               </div>
 
               <div>
                 <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                  Nama Donatur
+                  Nama Objek / Situs Terkait (Opsional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={objekTerkait}
+                  onChange={(e) => setObjekTerkait(e.target.value)}
+                  placeholder="Mis. Museum Mulawarman / Situs Yupa"
+                  className="mt-1 w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-emerald)]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                Uraian Informasi Terbaru / Catatan Lengkap *
+              </label>
+              <textarea
+                rows={5}
+                required
+                maxLength={3000}
+                value={pesan}
+                onChange={(e) => setPesan(e.target.value)}
+                placeholder="Tuliskan rincian informasi terbaru, kronologi sejarah, pembaruan kondisi fisik, atau catatan penting untuk arsip..."
+                className="mt-1 w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-emerald)]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                  Sumber / Referensi Informasi (Opsional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={sumberReferensi}
+                  onChange={(e) => setSumberReferensi(e.target.value)}
+                  placeholder="Mis. Arsip keluarga, wawancara tokoh, pengamatan 2026"
+                  className="mt-1 w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-emerald)]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                  Tautan Foto / Dokumen Lampiran (Opsional, https://)
+                </label>
+                <input
+                  type="url"
+                  maxLength={800}
+                  value={buktiUrl}
+                  onChange={(e) => setBuktiUrl(e.target.value)}
+                  placeholder="https://drive.google.com/..."
+                  className="mt-1 w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-emerald)]"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2.5 border-t border-[var(--border-divider)] pt-4">
+              <div>
+                <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                  Nama Penyumbang Informasi (Kredit Arsip)
                 </label>
                 <input
                   type="text"
@@ -350,45 +489,17 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
                   className="mt-1 w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-emerald)] disabled:opacity-60"
                 />
               </div>
-            </div>
 
-            <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[var(--text-secondary)]">
-              <input
-                type="checkbox"
-                checked={isAnonim}
-                onChange={(e) => setIsAnonim(e.target.checked)}
-                className="accent-[var(--accent-emerald)]"
-              />
-              <EyeOff className="h-3.5 w-3.5" />
-              <span>Tampilkan sebagai Hamba Allah / Anonim</span>
-            </label>
-
-            <div>
-              <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                Pesan / Harapan (Opsional)
+              <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={isAnonim}
+                  onChange={(e) => setIsAnonim(e.target.checked)}
+                  className="accent-[var(--accent-emerald)]"
+                />
+                <EyeOff className="h-3.5 w-3.5" />
+                <span>Sembunyikan nama saya (kirim sebagai Anonim)</span>
               </label>
-              <textarea
-                rows={3}
-                maxLength={1000}
-                value={pesan}
-                onChange={(e) => setPesan(e.target.value)}
-                placeholder="Dukungan singkat untuk pelestarian arsip Kalimantan Timur..."
-                className="mt-1 w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-emerald)]"
-              />
-            </div>
-
-            <div>
-              <label className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                Tautan Bukti Transfer (Opsional, wajib https://)
-              </label>
-              <input
-                type="url"
-                maxLength={800}
-                value={buktiUrl}
-                onChange={(e) => setBuktiUrl(e.target.value)}
-                placeholder="https://drive.google.com/..."
-                className="mt-1 w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-emerald)]"
-              />
             </div>
 
             <button
@@ -396,8 +507,8 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
               disabled={submitting}
               className="inline-flex cursor-pointer items-center gap-2 rounded-[3px] bg-[var(--accent-emerald)] px-6 py-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-emerald-hover)] disabled:opacity-60"
             >
-              <HeartHandshake className="h-4 w-4" />
-              <span>{submitting ? 'Mengirim Konfirmasi...' : 'Kirim Konfirmasi Donasi'}</span>
+              <FilePlus2 className="h-4 w-4" />
+              <span>{submitting ? 'Mengirim Informasi...' : 'Kirim Kontribusi Informasi'}</span>
             </button>
           </form>
         </div>
@@ -405,7 +516,7 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
         <div className="mt-6">
           <div className="mb-4 flex items-center justify-between">
             <p className="font-mono text-[11px] text-[var(--text-secondary)]">
-              {history.length} catatan donasi pada akun ini
+              {history.length} kiriman informasi &amp; catatan pada akun ini
             </p>
             <button
               type="button"
@@ -426,35 +537,64 @@ export function DonasiPage({ lang, firebaseUser, settings }: DonasiPageProps) {
 
           {loadingHistory ? (
             <div className="py-10 text-center font-mono text-[12px] text-[var(--text-secondary)]">
-              Memuat riwayat donasi...
+              Memuat riwayat kontribusi...
             </div>
           ) : history.length === 0 ? (
             <div className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-10 text-center">
-              <p className="font-serif text-xl text-[var(--text-primary)]">Belum ada riwayat donasi.</p>
+              <p className="font-serif text-xl text-[var(--text-primary)]">
+                Belum ada riwayat kontribusi informasi.
+              </p>
             </div>
           ) : (
             <div className="space-y-3">
               {history.map((d) => (
                 <article
                   key={d.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4"
+                  className="flex flex-wrap items-start justify-between gap-4 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4"
                 >
-                  <div>
+                  <div className="space-y-1">
                     <div className="font-mono text-[11px] text-[var(--text-secondary)]">
-                      {d.createdAt.slice(0, 10)} · {d.metode} · {d.namaDonatur}
+                      {d.createdAt.slice(0, 10)} · {d.jenisKontribusi}
+                      {d.kabKota ? ` · ${d.kabKota}` : ''} · {d.namaDonatur}
                     </div>
-                    <div className="mt-0.5 font-serif text-[21px] tabular-nums text-[var(--text-primary)]">
-                      {formatRupiah(d.nominal)}
-                    </div>
-                    {d.pesan && <p className="mt-1 text-[13px] text-[var(--text-secondary)]">{d.pesan}</p>}
+                    <h3 className="font-serif text-[20px] leading-snug text-[var(--text-primary)]">
+                      {d.judulInformasi}
+                    </h3>
+                    {d.objekTerkait && (
+                      <div className="font-mono text-[11px] text-[var(--accent-brass)]">
+                        Objek terkait: {d.objekTerkait}
+                      </div>
+                    )}
+                    {d.pesan && (
+                      <p className="mt-1 whitespace-pre-line text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+                        {d.pesan}
+                      </p>
+                    )}
+                    {d.sumberReferensi && (
+                      <div className="font-mono text-[11px] text-[var(--text-secondary)]">
+                        Sumber: {d.sumberReferensi}
+                      </div>
+                    )}
+                    {d.buktiUrl && isSafeExternalUrl(d.buktiUrl) && (
+                      <a
+                        href={d.buktiUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block font-mono text-[11px] text-[var(--accent-emerald)] underline"
+                      >
+                        Lihat Lampiran ↗
+                      </a>
+                    )}
                     {d.catatanAdmin && (
                       <p className="mt-1 font-mono text-[11px] text-[var(--accent-emerald)]">
-                        Catatan admin: {d.catatanAdmin}
+                        Catatan pengelola: {d.catatanAdmin}
                       </p>
                     )}
                   </div>
-                  <span className={`rounded-[2px] border px-2.5 py-1 font-mono text-[11px] ${donationStatusClass(d.status)}`}>
-                    {d.status}
+                  <span
+                    className={`shrink-0 rounded-[2px] border px-2.5 py-1 font-mono text-[11px] ${statusBadgeClass(d.status)}`}
+                  >
+                    {formatStatusLabel(d.status)}
                   </span>
                 </article>
               ))}

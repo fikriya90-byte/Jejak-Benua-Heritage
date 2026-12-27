@@ -159,8 +159,8 @@ const BANNER_SLOTS: {
   },
   {
     field: 'bannerDonasiUrl',
-    label: 'Banner Halaman Donasi',
-    page: 'Header halaman #/donasi',
+    label: 'Banner Halaman Kontribusi',
+    page: 'Header halaman #/kontribusi',
     defaultSrc: EDITORIAL_VISUALS.kedatonArchive.src,
   },
 ];
@@ -176,14 +176,6 @@ const CATEGORY_IMAGE_SLOTS: {
   { field: 'categoryImgSitus', label: 'Kategori Situs', defaultSrc: EDITORIAL_VISUALS.karstCave.src },
   { field: 'categoryImgKawasan', label: 'Kategori Kawasan', defaultSrc: EDITORIAL_VISUALS.kedatonArchive.src },
 ];
-
-function formatRupiah(n: number): string {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(n || 0);
-}
 
 function createEmptyHeritage(): HeritageRecord {
   return {
@@ -335,7 +327,7 @@ export function AdminPanel({
       list.forEach((d) => { notes[d.id] = d.catatanAdmin; });
       setDonationNoteDrafts(notes);
     } catch (err) {
-      notify(`Gagal memuat donasi: ${err instanceof Error ? err.message : String(err)}`);
+      notify(`Gagal memuat kontribusi informasi: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setDonationsLoading(false);
     }
@@ -448,11 +440,8 @@ export function AdminPanel({
     return map;
   }, [snapshot.heritages]);
 
-  const verifiedDonationTotal = useMemo(
-    () =>
-      donations
-        .filter((d) => d.status === 'Terverifikasi')
-        .reduce((acc, d) => acc + (d.nominal || 0), 0),
+  const verifiedContributionCount = useMemo(
+    () => donations.filter((d) => d.status === 'Terverifikasi').length,
     [donations]
   );
 
@@ -470,7 +459,7 @@ export function AdminPanel({
           <div className="mt-6 space-y-3 border-b border-[var(--border-divider)] pb-6">
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
               Masuk dengan akun Google pengelola terverifikasi untuk mengelola seluruh fitur secara langsung di{' '}
-              <strong>Cloud Firestore</strong> (Cagar Budaya, Kabar, Aduan, Donasi, Ruang Kajian, Preset, Pengaturan).
+              <strong>Cloud Firestore</strong> (Cagar Budaya, Kabar, Aduan, Kontribusi Info, Ruang Kajian, Preset, Pengaturan).
             </p>
             {firebaseUser ? (
               <div className="space-y-2 border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-[12px]">
@@ -712,22 +701,18 @@ export function AdminPanel({
         return;
       }
     }
-    const qris = settingsDraft.donationQrisUrl.trim();
-    if (qris && !isSafeExternalUrl(qris)) {
-      notify('URL Gambar QRIS harus berupa URL https:// yang valid.');
-      return;
-    }
-
     const updated: SiteSettings = {
       ...settingsDraft,
-      donationQrisUrl: qris,
+      donationQrisUrl: isSafeExternalUrl(settingsDraft.donationQrisUrl)
+        ? settingsDraft.donationQrisUrl.trim()
+        : '',
       updatedAt: new Date().toISOString(),
     };
     await onCommit({ ...snapshot, settings: updated });
     if (autoPushOnSave && firebaseUser && isFirebaseAdmin) {
       try {
         await saveSettingsToFirestore(updated, firebaseUser);
-        notify('Pengaturan situs & donasi tersimpan dan disinkronkan ke Firestore.');
+        notify('Pengaturan situs & kontribusi tersimpan dan disinkronkan ke Firestore.');
         return;
       } catch (err) {
         notify(`Tersimpan lokal, gagal kirim Firestore: ${err instanceof Error ? err.message : String(err)}`);
@@ -786,9 +771,9 @@ export function AdminPanel({
       setDonations((prev) =>
         prev.map((d) => (d.id === id ? { ...d, status, catatanAdmin: donationNoteDrafts[id] ?? '' } : d))
       );
-      notify(`Status donasi diperbarui menjadi "${status}".`);
+      notify(`Status kontribusi informasi diperbarui menjadi "${status}".`);
     } catch (err) {
-      notify(`Gagal memperbarui donasi: ${err instanceof Error ? err.message : String(err)}`);
+      notify(`Gagal memperbarui kontribusi: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -796,9 +781,9 @@ export function AdminPanel({
     try {
       await deleteDonationFromFirestore(id);
       setDonations((prev) => prev.filter((d) => d.id !== id));
-      notify('Catatan donasi dihapus.');
+      notify('Catatan kontribusi informasi dihapus.');
     } catch (err) {
-      notify(`Gagal menghapus donasi: ${err instanceof Error ? err.message : String(err)}`);
+      notify(`Gagal menghapus kontribusi: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -875,9 +860,9 @@ export function AdminPanel({
             { id: 'heritages', label: `Cagar Budaya (${snapshot.heritages.length})` },
             { id: 'news', label: `Kabar (${snapshot.articles.length})` },
             { id: 'aduan', label: `Aduan (${reports.length})` },
-            { id: 'donasi', label: `Donasi (${donations.length})` },
+            { id: 'donasi', label: `Kontribusi Info (${donations.length})` },
             { id: 'kajian', label: `Ruang Kajian (${(snapshot.studyMaterials ?? []).length})` },
-            { id: 'cms', label: 'Beranda, Donasi & Preset' },
+            { id: 'cms', label: 'Beranda, Kontribusi & Preset' },
             { id: 'sync', label: 'Cadangan & Firebase' },
           ] as const
         ).map((tab) => (
@@ -1220,22 +1205,22 @@ export function AdminPanel({
         </div>
       )}
 
-      {/* TAB 4: DONASI (FIRESTORE) */}
+      {/* TAB 4: KONTRIBUSI INFORMASI (FIRESTORE) */}
       {activeTab === 'donasi' && (
         <div className="mt-6 space-y-5">
           {!isFirebaseAdmin ? (
             <div className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-6 text-[13.5px] text-[var(--text-secondary)]">
-              Masuk menggunakan akun <strong>Google Admin terverifikasi</strong> untuk memverifikasi konfirmasi donasi dari Firestore.
+              Masuk menggunakan akun <strong>Google Admin terverifikasi</strong> untuk meninjau kontribusi informasi &amp; catatan dari Firestore.
             </div>
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-4 border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4">
                 <div>
                   <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--accent-brass)]">
-                    Total Terverifikasi
+                    Kontribusi Informasi Terverifikasi
                   </div>
                   <div className="font-serif text-2xl tabular-nums text-[var(--text-primary)]">
-                    {formatRupiah(verifiedDonationTotal)}
+                    {verifiedContributionCount} dari {donations.length} kiriman
                   </div>
                 </div>
                 <button
@@ -1245,30 +1230,45 @@ export function AdminPanel({
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono text-[11px]"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${donationsLoading ? 'animate-spin' : ''}`} />
-                  <span>Muat Ulang Donasi</span>
+                  <span>Muat Ulang Kontribusi</span>
                 </button>
               </div>
 
               {donations.length === 0 ? (
                 <p className="border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-8 text-center font-mono text-[12px] text-[var(--text-secondary)]">
-                  {donationsLoading ? 'Memuat donasi...' : 'Belum ada konfirmasi donasi masuk.'}
+                  {donationsLoading ? 'Memuat kiriman informasi...' : 'Belum ada kontribusi informasi & catatan masuk.'}
                 </p>
               ) : (
                 <div className="space-y-3">
                   {donations.map((d) => (
                     <article key={d.id} className="space-y-3 rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
+                        <div className="space-y-1">
                           <div className="font-mono text-[11px] text-[var(--text-secondary)]">
-                            {d.createdAt.slice(0, 10)} · {d.metode} · {d.namaDonatur}
+                            {d.createdAt.slice(0, 10)} · {d.jenisKontribusi}
+                            {d.kabKota ? ` · ${d.kabKota}` : ''} · {d.namaDonatur}
                           </div>
-                          <div className="font-serif text-[22px] tabular-nums text-[var(--text-primary)]">
-                            {formatRupiah(d.nominal)}
+                          <div className="font-serif text-[21px] leading-snug text-[var(--text-primary)]">
+                            {d.judulInformasi}
                           </div>
-                          {d.pesan && <p className="mt-1 text-[13px] text-[var(--text-secondary)]">{d.pesan}</p>}
+                          {d.objekTerkait && (
+                            <div className="font-mono text-[11px] text-[var(--accent-brass)]">
+                              Objek terkait: {d.objekTerkait}
+                            </div>
+                          )}
+                          {d.pesan && (
+                            <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                              {d.pesan}
+                            </p>
+                          )}
+                          {d.sumberReferensi && (
+                            <div className="font-mono text-[11px] text-[var(--text-secondary)]">
+                              Sumber: {d.sumberReferensi}
+                            </div>
+                          )}
                           {d.buktiUrl && isSafeExternalUrl(d.buktiUrl) && (
                             <a href={d.buktiUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block font-mono text-[11px] text-[var(--accent-emerald)] underline">
-                              Lihat Bukti Transfer ↗
+                              Lihat Lampiran Dokumen / Foto ↗
                             </a>
                           )}
                         </div>
@@ -1397,7 +1397,7 @@ export function AdminPanel({
                 ['identitas', 'Identitas, Logo & Footer'],
                 ['beranda', 'Konten Beranda'],
                 ['visual', 'Foto, Banner & Kategori'],
-                ['halaman', 'Halaman Publik & Donasi'],
+                ['halaman', 'Halaman Publik & Kontribusi'],
                 ['tentang', 'Halaman Tentang'],
                 ['preset', 'Preset Lensa Waktu'],
               ] as [CmsSection, string][]
@@ -1523,7 +1523,7 @@ export function AdminPanel({
                     </label>
                     <label className="flex cursor-pointer items-center gap-2">
                       <input type="checkbox" checked={settingsDraft.enableDonationTab} onChange={(e) => setSettingsDraft((s) => ({ ...s, enableDonationTab: e.target.checked }))} />
-                      <span>Tampilkan Menu Donasi</span>
+                      <span>Tampilkan Menu Kontribusi Informasi</span>
                     </label>
                   </div>
                 </>
@@ -1750,19 +1750,18 @@ export function AdminPanel({
                   </div>
 
                   <div className="space-y-3 border-t border-[var(--border-divider)] pt-5">
-                    <h3 className="font-serif text-xl text-[var(--text-primary)]">Konfigurasi Halaman Donasi</h3>
+                    <h3 className="font-serif text-xl text-[var(--text-primary)]">Konfigurasi Halaman Kontribusi Informasi</h3>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <input type="text" placeholder="Label Donasi" value={settingsDraft.donationPageLabel} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationPageLabel: e.target.value }))} className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
-                      <input type="text" placeholder="Judul Donasi" value={settingsDraft.donationTitle} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationTitle: e.target.value }))} className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
+                      <input type="text" placeholder="Label Halaman Kontribusi" value={settingsDraft.donationPageLabel} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationPageLabel: e.target.value }))} className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
+                      <input type="text" placeholder="Judul Halaman Kontribusi" value={settingsDraft.donationTitle} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationTitle: e.target.value }))} className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
                     </div>
-                    <textarea rows={2} placeholder="Deskripsi singkat Donasi" value={settingsDraft.donationDescription} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationDescription: e.target.value }))} className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
+                    <textarea rows={2} placeholder="Deskripsi singkat halaman Kontribusi Informasi & Catatan" value={settingsDraft.donationDescription} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationDescription: e.target.value }))} className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <input type="text" placeholder="Nama Bank (mis. Bankaltimtara / BCA)" value={settingsDraft.donationBankName} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationBankName: e.target.value }))} className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
-                      <input type="text" placeholder="Nomor Rekening" value={settingsDraft.donationAccountNumber} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationAccountNumber: e.target.value }))} className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono text-[13px]" />
-                      <input type="text" placeholder="Atas Nama Rekening" value={settingsDraft.donationAccountHolder} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationAccountHolder: e.target.value }))} className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
+                      <input type="text" placeholder="Fokus Kontribusi (mis. Info Terbaru, Foto Lawas)" value={settingsDraft.donationBankName} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationBankName: e.target.value }))} className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
+                      <input type="text" placeholder="Email / Kontak Kirim Berkas (opsional)" value={settingsDraft.donationAccountNumber} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationAccountNumber: e.target.value }))} className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono text-[13px]" />
+                      <input type="text" placeholder="Penanggung Jawab Kurasi" value={settingsDraft.donationAccountHolder} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationAccountHolder: e.target.value }))} className="rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
                     </div>
-                    <input type="url" placeholder="URL Gambar QRIS (opsional, wajib https://)" value={settingsDraft.donationQrisUrl} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationQrisUrl: e.target.value }))} className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
-                    <textarea rows={2} placeholder="Catatan konfirmasi donasi" value={settingsDraft.donationContactNote} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationContactNote: e.target.value }))} className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
+                    <textarea rows={2} placeholder="Catatan panduan peninjauan / kurasi informasi" value={settingsDraft.donationContactNote} onChange={(e) => setSettingsDraft((s) => ({ ...s, donationContactNote: e.target.value }))} className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
                   </div>
                 </div>
               )}
@@ -1789,8 +1788,8 @@ export function AdminPanel({
                       <textarea rows={3} placeholder="Deskripsi Kartu Aduan" value={settingsDraft.aboutAduanCardDesc} onChange={(e) => setSettingsDraft((s) => ({ ...s, aboutAduanCardDesc: e.target.value }))} className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
                     </div>
                     <div className="space-y-2">
-                      <input type="text" placeholder="Judul Kartu Donasi" value={settingsDraft.aboutDonasiCardTitle} onChange={(e) => setSettingsDraft((s) => ({ ...s, aboutDonasiCardTitle: e.target.value }))} className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
-                      <textarea rows={3} placeholder="Deskripsi Kartu Donasi" value={settingsDraft.aboutDonasiCardDesc} onChange={(e) => setSettingsDraft((s) => ({ ...s, aboutDonasiCardDesc: e.target.value }))} className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
+                      <input type="text" placeholder="Judul Kartu Kontribusi Informasi" value={settingsDraft.aboutDonasiCardTitle} onChange={(e) => setSettingsDraft((s) => ({ ...s, aboutDonasiCardTitle: e.target.value }))} className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
+                      <textarea rows={3} placeholder="Deskripsi Kartu Kontribusi Informasi" value={settingsDraft.aboutDonasiCardDesc} onChange={(e) => setSettingsDraft((s) => ({ ...s, aboutDonasiCardDesc: e.target.value }))} className="w-full rounded-[3px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px]" />
                     </div>
                   </div>
                 </div>

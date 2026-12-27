@@ -622,22 +622,22 @@ export function HomeDashboard({
                     <div>
                       <div className="font-serif text-[18px] leading-tight text-[var(--text-primary)]">
                         {lang === 'id'
-                          ? settings.homeSupportTitle || 'Dukung Pelestarian Arsip'
-                          : 'Support Archive Preservation'}
+                          ? settings.homeSupportTitle || 'Kontribusi Informasi & Catatan'
+                          : 'Contribute Info & Notes'}
                       </div>
                       <div className="text-[12.5px] text-[var(--text-secondary)]">
                         {lang === 'id'
-                          ? settings.homeSupportDesc || 'Kontribusi untuk dokumentasi & perawatan data.'
-                          : 'Contribute to field records & hosting.'}
+                          ? settings.homeSupportDesc || 'Bagikan kabar terbaru situs, catatan sejarah, atau dokumentasi arsip.'
+                          : 'Share field updates, archival photos, or local history notes.'}
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => onNavigate('#/donasi')}
+                    onClick={() => onNavigate('#/kontribusi')}
                     className="cursor-pointer border-b border-[var(--accent-brass)] pb-0.5 text-[13px] font-medium text-[var(--accent-brass)] whitespace-nowrap shrink-0 hover:opacity-80"
                   >
-                    {lang === 'id' ? 'Donasi →' : 'Donate →'}
+                    {lang === 'id' ? 'Kirim Info →' : 'Contribute →'}
                   </button>
                 </div>
               )}
@@ -690,10 +690,10 @@ export function HomeDashboard({
                   {settings.enableDonationTab && (
                     <button
                       type="button"
-                      onClick={() => onNavigate('#/donasi')}
+                      onClick={() => onNavigate('#/kontribusi')}
                       className="cursor-pointer border border-[#D0AC6B]/70 px-4 py-2 text-[13.5px] font-medium text-[#FAF7F0] hover:bg-[#D0AC6B]/20"
                     >
-                      {lang === 'id' ? 'Dukung Donasi' : 'Donate'}
+                      {lang === 'id' ? 'Kontribusi Informasi' : 'Contribute Info'}
                     </button>
                   )}
                 </div>

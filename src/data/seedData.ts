@@ -598,8 +598,8 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     'Studio visual untuk mengolah dokumentasi foto bergaya sepia, monokrom, atau etsa editorial dengan keterangan watermark arsip yang jujur.',
   homeNewsLabel: 'Jurnal Publikasi',
   homeNewsTitle: 'Kabar & Catatan Arsip',
-  homeSupportTitle: 'Dukung Pelestarian Arsip',
-  homeSupportDesc: 'Kontribusi untuk dokumentasi & perawatan data.',
+  homeSupportTitle: 'Kontribusi Informasi & Catatan',
+  homeSupportDesc: 'Bagikan kabar terbaru situs, catatan sejarah, atau dokumentasi arsip.',
   closingBannerLabel: 'Partisipasi Warga',
   closingBannerTitle: 'Menemukan objek bersejarah atau kerusakan fisik di Kalimantan Timur?',
   closingBannerDesc:
@@ -632,20 +632,20 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   aboutPageLabel: 'Arsip Cagar Budaya · Kalimantan Timur',
   aboutPageTitle: 'Tentang Jejak Benua Heritage',
   aboutPageLead:
-    'Platform arsip digital dan peta interaktif yang mendokumentasikan cagar budaya berwujud di Provinsi Kalimantan Timur. Situs ini hadir sebagai katalog publik bernuansa editorial klasik yang cepat, mudah diakses, serta terhubung dengan layanan Aduan, Donasi, dan Ruang Kajian.',
+    'Platform arsip digital dan peta interaktif yang mendokumentasikan cagar budaya berwujud di Provinsi Kalimantan Timur. Situs ini hadir sebagai katalog publik bernuansa editorial klasik yang cepat, mudah diakses, serta terhubung dengan layanan Aduan, Kontribusi Informasi, dan Ruang Kajian.',
   aboutPurposeTitle: 'Apa Fungsi Website Ini?',
   aboutPurposeP1:
     'Menyediakan satu pintu indeks cagar budaya dari seluruh 10 kabupaten dan kota resmi di Provinsi Kalimantan Timur — Kota Samarinda, Balikpapan, Bontang, Kutai Kartanegara, Kutai Timur, Kutai Barat, Berau, Paser, Penajam Paser Utara, dan Mahakam Ulu.',
   aboutPurposeP2:
     'Mengacu pada UU No. 11 Tahun 2010, pendataan berfokus pada lima kategori warisan fisik dan spasial: Benda, Bangunan, Struktur, Situs, dan Kawasan, serta pencatatan Objek Diduga Cagar Budaya (ODCB).',
   aboutFeaturesTitle: 'Fitur Utama Platform',
-  aboutParticipationTitle: 'Partisipasi & Dukungan Publik',
+  aboutParticipationTitle: 'Partisipasi & Kontribusi Pengetahuan',
   aboutAduanCardTitle: 'Layanan Aduan & ODCB',
   aboutAduanCardDesc:
     'Laporkan temuan diduga cagar budaya, kerusakan fisik, atau koreksi data secara profesional. Tersedia nomor tiket pelacakan dan opsi kirim sebagai Anonim.',
-  aboutDonasiCardTitle: 'Donasi Pelestarian Arsip',
+  aboutDonasiCardTitle: 'Kontribusi Informasi & Catatan',
   aboutDonasiCardDesc:
-    'Dukung keberlanjutan dokumentasi lapangan, digitalisasi katalog, dan penyusunan materi edukasi cagar budaya di Provinsi Kalimantan Timur.',
+    'Bagikan informasi terbaru mengenai kondisi situs, catatan sejarah lisan, foto arsip lama, maupun referensi pustaka untuk memperkaya arsip Kalimantan Timur.',
   aboutText:
     'Jejak Benua Heritage menghimpun arsip, indeks, peta sebaran, dan kajian material warisan budaya fisik (Benda, Bangunan, Struktur, Situs, Kawasan, dan ODCB) di 10 Kabupaten/Kota Provinsi Kalimantan Timur.',
   contactInfo: 'Dikelola melalui Panel Admin Jejak Benua Heritage',
@@ -654,21 +654,62 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   footerCredit: '',
   reportIntroText:
     'Sampaikan temuan objek diduga cagar budaya (ODCB), kerusakan fisik, ancaman vandalisme, atau koreksi data arsip. Identitas pelapor dapat disembunyikan melalui mode Anonim.',
-  donationPageLabel: 'Dukungan & Konservasi Arsip',
-  donationTitle: 'Dukung Pelestarian & Digitalisasi Arsip',
+  donationPageLabel: 'Partisipasi Pengetahuan & Arsip Warga',
+  donationTitle: 'Kontribusi Informasi & Catatan Terbaru',
   donationDescription:
-    'Setiap kontribusi membantu biaya dokumentasi lapangan, perawatan server arsip, dan pengembangan materi edukasi cagar budaya Kalimantan Timur.',
-  donationBankName: 'Belum dikonfigurasi (isi melalui Admin CMS)',
+    'Sumbangkan informasi terbaru, catatan sejarah lokal, foto dokumentasi lawas, atau koreksi data objek cagar budaya di Provinsi Kalimantan Timur.',
+  donationBankName: 'Informasi Terbaru · Catatan Sejarah · Foto Arsip · Koreksi Data',
   donationAccountNumber: '',
-  donationAccountHolder: 'Jejak Benua Heritage',
+  donationAccountHolder: 'Tim Kurator Arsip Jejak Benua Heritage',
   donationQrisUrl: '',
   donationContactNote:
-    'Setelah melakukan transfer, silakan kirim konfirmasi melalui formulir di bawah agar pengelola dapat memverifikasi donasi Anda.',
+    'Setiap informasi dan catatan yang Anda kirimkan akan ditinjau oleh pengelola arsip sebelum dicatat ke katalog publik atau jurnal kabar.',
   enableAiLensTab: true,
   enableLabTab: true,
   enableDonationTab: true,
   updatedAt: '2026-12-27T00:00:00Z',
 };
+
+export function upgradeLegacyMonetarySettings(settings: SiteSettings): SiteSettings {
+  const s = { ...settings };
+  if (s.homeSupportTitle === 'Dukung Pelestarian Arsip') {
+    s.homeSupportTitle = DEFAULT_SETTINGS.homeSupportTitle;
+  }
+  if (s.homeSupportDesc === 'Kontribusi untuk dokumentasi & perawatan data.') {
+    s.homeSupportDesc = DEFAULT_SETTINGS.homeSupportDesc;
+  }
+  if (s.aboutParticipationTitle === 'Partisipasi & Dukungan Publik') {
+    s.aboutParticipationTitle = DEFAULT_SETTINGS.aboutParticipationTitle;
+  }
+  if (s.aboutDonasiCardTitle === 'Donasi Pelestarian Arsip') {
+    s.aboutDonasiCardTitle = DEFAULT_SETTINGS.aboutDonasiCardTitle;
+  }
+  if (s.aboutDonasiCardDesc.includes('keberlanjutan dokumentasi lapangan, digitalisasi katalog')) {
+    s.aboutDonasiCardDesc = DEFAULT_SETTINGS.aboutDonasiCardDesc;
+  }
+  if (s.aboutPageLead.includes('Aduan, Donasi, dan Ruang Kajian')) {
+    s.aboutPageLead = s.aboutPageLead.replace(
+      'Aduan, Donasi, dan Ruang Kajian',
+      'Aduan, Kontribusi Informasi, dan Ruang Kajian'
+    );
+  }
+  if (s.donationPageLabel === 'Dukungan & Konservasi Arsip') {
+    s.donationPageLabel = DEFAULT_SETTINGS.donationPageLabel;
+  }
+  if (s.donationTitle === 'Dukung Pelestarian & Digitalisasi Arsip') {
+    s.donationTitle = DEFAULT_SETTINGS.donationTitle;
+  }
+  if (s.donationDescription.includes('biaya dokumentasi lapangan')) {
+    s.donationDescription = DEFAULT_SETTINGS.donationDescription;
+  }
+  if (s.donationBankName.includes('isi melalui Admin CMS')) {
+    s.donationBankName = DEFAULT_SETTINGS.donationBankName;
+  }
+  if (s.donationContactNote.includes('Setelah melakukan transfer')) {
+    s.donationContactNote = DEFAULT_SETTINGS.donationContactNote;
+  }
+  return s;
+}
 
 export function createSeedSnapshot(): StrataStoreSnapshot {
   return {

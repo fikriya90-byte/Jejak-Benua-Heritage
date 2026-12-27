@@ -200,15 +200,18 @@
     },
     "Donation": {
       "title": "Donation",
-      "description": "Konfirmasi dukungan / donasi pelestarian arsip dari pengguna terautentikasi.",
+      "description": "Kontribusi informasi terbaru, catatan sejarah lokal, foto arsip, dan pembaruan data dari pengguna terautentikasi.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "nominal": { "type": "number" },
-        "metode": { "type": "string", "enum": ["Transfer Bank", "QRIS", "E-Wallet", "Lainnya"] },
+        "judulInformasi": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "jenisKontribusi": { "type": "string", "enum": ["Informasi Terbaru", "Catatan & Sejarah Lokal", "Foto / Dokumen Arsip", "Koreksi / Pelengkap Data", "Lainnya"] },
+        "kabKota": { "type": "string", "maxLength": 80 },
+        "objekTerkait": { "type": "string", "maxLength": 200 },
+        "sumberReferensi": { "type": "string", "maxLength": 300 },
         "namaDonatur": { "type": "string", "maxLength": 120 },
         "isAnonim": { "type": "boolean" },
-        "pesan": { "type": "string", "maxLength": 800 },
+        "pesan": { "type": "string", "minLength": 1, "maxLength": 3000 },
         "buktiUrl": { "type": "string", "maxLength": 800 },
         "status": { "type": "string", "enum": ["Menunggu Verifikasi", "Terverifikasi", "Ditolak"] },
         "catatanAdmin": { "type": "string", "maxLength": 800 },
@@ -216,7 +219,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "nominal", "metode", "isAnonim", "status", "ownerId", "createdAt", "updatedAt"]
+      "required": ["id", "judulInformasi", "jenisKontribusi", "pesan", "isAnonim", "status", "ownerId", "createdAt", "updatedAt"]
     },
     "StudyMaterial": {
       "title": "StudyMaterial",
