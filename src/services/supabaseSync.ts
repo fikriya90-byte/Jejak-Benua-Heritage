@@ -27,6 +27,7 @@ import {
 } from '../types/strata';
 
 const BOOTSTRAPPED_ADMIN_EMAIL = 'fikriya90@gmail.com';
+export const ADMIN_USERNAME_DOMAIN = 'admin.jejakbenua.local';
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
 function sanitizeDocId(raw: string): string {
@@ -61,7 +62,7 @@ export function formatAuthError(err: unknown): string {
     return 'Layanan akun belum dikonfigurasi (VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY).';
   }
   if (raw.includes('invalid login credentials') || raw.includes('invalid_credentials')) {
-    return 'Email atau kata sandi tidak sesuai. Periksa kembali atau gunakan Lupa Password.';
+    return 'Nama pengguna / email atau kata sandi tidak sesuai.';
   }
   if (raw.includes('email not confirmed')) {
     return 'Email belum diverifikasi. Silakan klik tautan verifikasi yang dikirim ke kotak masuk Anda.';
@@ -130,15 +131,50 @@ export async function signInWithEmail(email: string, password: string): Promise<
   return mapped;
 }
 
+export function resolveAdminIdentifierToEmail(identifier: string): string {
+  const trimmed = identifier.trim();
+  if (!trimmed) {
+    throw new Error('Nama pengguna atau email wajib diisi.');
+  }
+  if (trimmed.includes('@')) {
+    return trimmed;
+  }
+  if (!/^[a-zA-Z0-9._-]{2,48}$/.test(trimmed)) {
+    throw new Error('Format nama pengguna tidak valid.');
+  }
+  return `${trimmed.toLowerCase()}@${ADMIN_USERNAME_DOMAIN}`;
+}
+
+export async function signInAdminWithCredentials(
+  identifier: string,
+  password: string
+): Promise<AppUser> {
+  if (!password) {
+    throw new Error('Kata sandi wajib diisi.');
+  }
+  const email = resolveAdminIdentifierToEmail(identifier);
+  const user = await signInWithEmail(email, password);
+  const allowed = await checkIsAdminUser(user, true);
+  if (!allowed) {
+    await signOutSupabase();
+    throw new Error('Akun ini tidak memiliki izin admin.');
+  }
+  return user;
+}
+
 export async function registerWithEmail(
   name: string,
   email: string,
   password: string
 ): Promise<{ user: AppUser | null; needsEmailConfirmation: boolean }> {
+  const cleanEmail = email.trim();
+  if (cleanEmail.toLowerCase().endsWith(`@${ADMIN_USERNAME_DOMAIN}`)) {
+    throw new Error('Domain email ini khusus internal dan tidak dapat didaftarkan melalui formulir publik.');
+  }
   const client = requireSupabase();
   const cleanName = name.trim().slice(0, 100);
   const { data, error } = await client.auth.signUp({
-    email: email.trim(),
+    email: cleanEmail,
     password,
     options: {
       emailRedirectTo: buildRedirectUrl('#/'),

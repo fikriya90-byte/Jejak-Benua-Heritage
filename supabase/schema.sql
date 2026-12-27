@@ -6,9 +6,12 @@
 -- 1. TABEL ADMIN TERVERIFIKASI
 CREATE TABLE IF NOT EXISTS public.admins (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  username text UNIQUE,
   note text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.admins ADD COLUMN IF NOT EXISTS username text;
 
 ALTER TABLE public.admins ENABLE ROW LEVEL SECURITY;
 
