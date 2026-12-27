@@ -1,0 +1,6 @@
+{
+  "name": "KALTIM STRATA",
+  "description": "Laboratorium Arsip & Forensik Cagar Budaya Kalimantan Timur (UU No. 11 Tahun 2010) — eksplorasi dan investigasi fisik lima kategori warisan berwujud.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

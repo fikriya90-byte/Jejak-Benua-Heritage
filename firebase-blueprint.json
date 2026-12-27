@@ -1,0 +1,310 @@
+{
+  "entities": {
+    "PublicHeritage": {
+      "title": "PublicHeritage",
+      "description": "Cagar Budaya atau ODCB fisik yang aman dipublikasikan. Koordinat presisi wajib null jika statusHukum == ODCB, rawanPenjarahan == true, atau mapVisibility == terkabur_ketat.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "nomorTercatat": { "type": "object", "description": "idRegnas, nomorSK, nomorInventaris, nomorLainnya" },
+        "fotoUrls": { "type": "array", "description": "Daftar maks 10 objek metadata foto dengan URL HTTPS (bukan base64)" },
+        "deskripsi": { "type": "string", "maxLength": 6000 },
+        "keteranganDetail": { "type": "object", "description": "Detail fisik UU 11/2010 dan 10 kab/kota resmi Kalimantan Timur" },
+        "sumberDokumen": { "type": "string", "maxLength": 400 },
+        "tahunSumber": { "type": "integer", "description": "Tahun terbit dokumen sumber atau null" },
+        "sumberHalaman": { "type": "string", "maxLength": 80 },
+        "catatanStatusData": { "type": "string", "maxLength": 1500 },
+        "verificationStatus": { "type": "string", "enum": ["rujukan_dokumen_2020", "terverifikasi_terkini", "input_admin"] },
+        "etikaKunjungan": { "type": "string", "maxLength": 1200 },
+        "lat": { "type": "number", "description": "Null apabila terkabur_ketat / ODCB / belum tercatat" },
+        "lng": { "type": "number", "description": "Null apabila terkabur_ketat / ODCB / belum tercatat" },
+        "mapVisibility": { "type": "string", "enum": ["publik_presisi", "terkabur_ketat"] },
+        "radiusKaburKm": { "type": "number", "description": "Radius kabur dalam km atau null" },
+        "mapsUrl": { "type": "string", "maxLength": 500 },
+        "rawanPenjarahan": { "type": "boolean" },
+        "izinkanLensaAi": { "type": "boolean" },
+        "eraAcuanAi": { "type": "string", "maxLength": 160 },
+        "promptAtmosferAi": { "type": "string", "maxLength": 500 },
+        "featuredHome": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "nama", "nomorTercatat", "fotoUrls", "deskripsi", "keteranganDetail",
+        "sumberDokumen", "verificationStatus", "mapVisibility", "rawanPenjarahan",
+        "izinkanLensaAi", "featuredHome", "ownerId", "createdAt", "updatedAt"
+      ]
+    },
+    "AdminHeritagePrivate": {
+      "title": "AdminHeritagePrivate",
+      "description": "Data koordinat mentah dan catatan internal sensitif untuk situs ODCB / terkabur_ketat. Hanya dapat diakses admin.",
+      "type": "object",
+      "properties": {
+        "heritageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "mapsUrl": { "type": "string", "maxLength": 500 },
+        "catatanInternal": { "type": "string", "maxLength": 2000 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["heritageId", "ownerId", "createdAt", "updatedAt"]
+    },
+    "ArchiveArticle": {
+      "title": "ArchiveArticle",
+      "description": "Catatan metodologi, kerja lapangan, dan berita arsip cagar budaya Kalimantan Timur.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "judul": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "kategori": { "type": "string", "enum": ["Metodologi", "Kerja Lapangan", "Catatan Arsip", "Temuan ODCB", "Konservasi"] },
+        "ringkasan": { "type": "string", "maxLength": 600 },
+        "isi": { "type": "string", "maxLength": 12000 },
+        "tanggal": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "kabKota": { "type": "string", "maxLength": 60 },
+        "relatedHeritageId": { "type": "string", "maxLength": 128 },
+        "sumberDokumen": { "type": "string", "maxLength": 400 },
+        "coverImageUrl": { "type": "string", "maxLength": 800 },
+        "statusPublikasi": { "type": "string", "enum": ["Publikasi", "Draf"] },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "judul", "kategori", "ringkasan", "isi", "tanggal",
+        "statusPublikasi", "ownerId", "createdAt", "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Pengaturan editorial beranda, aduan, donasi, dan navigasi situs (dokumen tunggal global).",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "maxLength": 120 },
+        "siteTagline": { "type": "string", "maxLength": 160 },
+        "siteLogoUrl": { "type": "string", "maxLength": 800 },
+        "siteLogoAlt": { "type": "string", "maxLength": 160 },
+        "heroLabel": { "type": "string", "maxLength": 160 },
+        "heroTitle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "heroSubtitle": { "type": "string", "maxLength": 600 },
+        "heroCtaPrimary": { "type": "string", "maxLength": 80 },
+        "heroCtaSecondary": { "type": "string", "maxLength": 100 },
+        "heroImageUrl": { "type": "string", "maxLength": 800 },
+        "heroImageCaption": { "type": "string", "maxLength": 240 },
+        "heroImageCredit": { "type": "string", "maxLength": 200 },
+        "homeFeaturedLabel": { "type": "string", "maxLength": 120 },
+        "homeFeaturedTitle": { "type": "string", "maxLength": 160 },
+        "homeCategoriesLabel": { "type": "string", "maxLength": 120 },
+        "homeCategoriesTitle": { "type": "string", "maxLength": 160 },
+        "homeCategoriesDesc": { "type": "string", "maxLength": 400 },
+        "homeLabTitle": { "type": "string", "maxLength": 160 },
+        "homeLabDesc": { "type": "string", "maxLength": 500 },
+        "homeLensTitle": { "type": "string", "maxLength": 160 },
+        "homeLensDesc": { "type": "string", "maxLength": 500 },
+        "homeNewsLabel": { "type": "string", "maxLength": 120 },
+        "homeNewsTitle": { "type": "string", "maxLength": 160 },
+        "homeSupportTitle": { "type": "string", "maxLength": 160 },
+        "homeSupportDesc": { "type": "string", "maxLength": 300 },
+        "closingBannerLabel": { "type": "string", "maxLength": 120 },
+        "closingBannerTitle": { "type": "string", "maxLength": 240 },
+        "closingBannerDesc": { "type": "string", "maxLength": 500 },
+        "bannerClosingUrl": { "type": "string", "maxLength": 800 },
+        "bannerLabUrl": { "type": "string", "maxLength": 800 },
+        "bannerAiLensUrl": { "type": "string", "maxLength": 800 },
+        "bannerAboutUrl": { "type": "string", "maxLength": 800 },
+        "bannerAduanUrl": { "type": "string", "maxLength": 800 },
+        "bannerDonasiUrl": { "type": "string", "maxLength": 800 },
+        "categoryImgBenda": { "type": "string", "maxLength": 800 },
+        "categoryImgBangunan": { "type": "string", "maxLength": 800 },
+        "categoryImgStruktur": { "type": "string", "maxLength": 800 },
+        "categoryImgSitus": { "type": "string", "maxLength": 800 },
+        "categoryImgKawasan": { "type": "string", "maxLength": 800 },
+        "indexPageLabel": { "type": "string", "maxLength": 160 },
+        "indexPageTitle": { "type": "string", "maxLength": 200 },
+        "newsPageLabel": { "type": "string", "maxLength": 160 },
+        "newsPageTitle": { "type": "string", "maxLength": 200 },
+        "labPageLabel": { "type": "string", "maxLength": 160 },
+        "labPageTitle": { "type": "string", "maxLength": 200 },
+        "labPageDesc": { "type": "string", "maxLength": 600 },
+        "aiLensLabel": { "type": "string", "maxLength": 160 },
+        "aiLensTitle": { "type": "string", "maxLength": 200 },
+        "aiLensDesc": { "type": "string", "maxLength": 600 },
+        "reportPageLabel": { "type": "string", "maxLength": 160 },
+        "reportPageTitle": { "type": "string", "maxLength": 200 },
+        "aboutPageLabel": { "type": "string", "maxLength": 160 },
+        "aboutPageTitle": { "type": "string", "maxLength": 200 },
+        "aboutPageLead": { "type": "string", "maxLength": 800 },
+        "aboutPurposeTitle": { "type": "string", "maxLength": 160 },
+        "aboutPurposeP1": { "type": "string", "maxLength": 800 },
+        "aboutPurposeP2": { "type": "string", "maxLength": 800 },
+        "aboutFeaturesTitle": { "type": "string", "maxLength": 160 },
+        "aboutParticipationTitle": { "type": "string", "maxLength": 160 },
+        "aboutAduanCardTitle": { "type": "string", "maxLength": 160 },
+        "aboutAduanCardDesc": { "type": "string", "maxLength": 600 },
+        "aboutDonasiCardTitle": { "type": "string", "maxLength": 160 },
+        "aboutDonasiCardDesc": { "type": "string", "maxLength": 600 },
+        "aboutText": { "type": "string", "maxLength": 1200 },
+        "contactInfo": { "type": "string", "maxLength": 300 },
+        "footerNote": { "type": "string", "maxLength": 400 },
+        "footerCredit": { "type": "string", "maxLength": 400 },
+        "reportIntroText": { "type": "string", "maxLength": 600 },
+        "donationPageLabel": { "type": "string", "maxLength": 160 },
+        "donationTitle": { "type": "string", "maxLength": 200 },
+        "donationDescription": { "type": "string", "maxLength": 1000 },
+        "donationBankName": { "type": "string", "maxLength": 120 },
+        "donationAccountNumber": { "type": "string", "maxLength": 80 },
+        "donationAccountHolder": { "type": "string", "maxLength": 160 },
+        "donationQrisUrl": { "type": "string", "maxLength": 800 },
+        "donationContactNote": { "type": "string", "maxLength": 600 },
+        "enableAiLensTab": { "type": "boolean" },
+        "enableLabTab": { "type": "boolean" },
+        "enableDonationTab": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "heroLabel", "heroTitle", "heroSubtitle", "aboutText",
+        "footerNote", "enableAiLensTab", "enableLabTab", "updatedBy", "updatedAt"
+      ]
+    },
+    "CitizenReport": {
+      "title": "CitizenReport",
+      "description": "Aduan dan laporan temuan ODCB profesional dari pengguna terautentikasi dengan opsi anonim penuh.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "kategoriAduan": { "type": "string", "enum": ["Temuan ODCB", "Kerusakan Fisik", "Vandalisme / Ancaman", "Koreksi Data Arsip", "Lainnya"] },
+        "namaObjek": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kabKota": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "lokasiUmum": { "type": "string", "maxLength": 300 },
+        "urgensi": { "type": "string", "enum": ["Rendah", "Sedang", "Tinggi"] },
+        "uraian": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "buktiUrl": { "type": "string", "maxLength": 800 },
+        "isAnonim": { "type": "boolean" },
+        "pelaporNama": { "type": "string", "maxLength": 120 },
+        "pelaporEmail": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["Baru", "Ditinjau", "Ditindaklanjuti", "Selesai"] },
+        "catatanAdmin": { "type": "string", "maxLength": 1500 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ticketNumber", "kategoriAduan", "namaObjek", "kabKota", "urgensi",
+        "uraian", "isAnonim", "status", "ownerId", "createdAt", "updatedAt"
+      ]
+    },
+    "Donation": {
+      "title": "Donation",
+      "description": "Konfirmasi dukungan / donasi pelestarian arsip dari pengguna terautentikasi.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nominal": { "type": "number" },
+        "metode": { "type": "string", "enum": ["Transfer Bank", "QRIS", "E-Wallet", "Lainnya"] },
+        "namaDonatur": { "type": "string", "maxLength": 120 },
+        "isAnonim": { "type": "boolean" },
+        "pesan": { "type": "string", "maxLength": 800 },
+        "buktiUrl": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["Menunggu Verifikasi", "Terverifikasi", "Ditolak"] },
+        "catatanAdmin": { "type": "string", "maxLength": 800 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nominal", "metode", "isAnonim", "status", "ownerId", "createdAt", "updatedAt"]
+    },
+    "StudyMaterial": {
+      "title": "StudyMaterial",
+      "description": "Materi dan modul Ruang Kajian yang dikelola admin via Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kode": { "type": "string", "maxLength": 40 },
+        "judul": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "kategori": { "type": "string", "enum": ["Material & Pelapukan", "Arsitektur & Struktur", "Epigrafi & Batu", "Spasial & Etika", "Konservasi Umum"] },
+        "ringkasan": { "type": "string", "maxLength": 600 },
+        "isi": { "type": "string", "maxLength": 12000 },
+        "sumber": { "type": "string", "maxLength": 400 },
+        "statusPublikasi": { "type": "string", "enum": ["Publikasi", "Draf"] },
+        "urutan": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "judul", "kategori", "ringkasan", "isi", "statusPublikasi", "urutan", "ownerId", "createdAt", "updatedAt"]
+    },
+    "AiPreset": {
+      "title": "AiPreset",
+      "description": "Preset gaya visual Lensa Waktu yang dikelola admin via Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "family": { "type": "string", "enum": ["foto_jadul", "karikatur_editorial"] },
+        "eraLabel": { "type": "string", "maxLength": 100 },
+        "deskripsi": { "type": "string", "maxLength": 400 },
+        "promptInstruksi": { "type": "string", "maxLength": 800 },
+        "toneFilter": { "type": "string", "enum": ["sepia", "analog70", "monokrom", "karikatur_warna", "etsa", "cat_air"] },
+        "aktif": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nama", "family", "toneFilter", "aktif", "ownerId", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Daftar UID pengelola terpercaya untuk pemeriksaan RBAC isAdmin().",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/public_heritages/{heritageId}": {
+      "schema": { "$ref": "#/entities/PublicHeritage" },
+      "description": "Entri publik cagar budaya & ODCB (tanpa koordinat sensitif)."
+    },
+    "/admin_heritages_private/{heritageId}": {
+      "schema": { "$ref": "#/entities/AdminHeritagePrivate" },
+      "description": "Koordinat mentah dan catatan internal khusus admin."
+    },
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/ArchiveArticle" },
+      "description": "Catatan metodologi, kerja lapangan, dan berita arsip."
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Konfigurasi editorial global situs, aduan, dan donasi."
+    },
+    "/citizen_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CitizenReport" },
+      "description": "Aduan dan laporan ODCB warga terautentikasi (mendukung mode anonim)."
+    },
+    "/donations/{donationId}": {
+      "schema": { "$ref": "#/entities/Donation" },
+      "description": "Konfirmasi donasi pelestarian arsip."
+    },
+    "/study_materials/{materialId}": {
+      "schema": { "$ref": "#/entities/StudyMaterial" },
+      "description": "Materi Ruang Kajian yang dapat ditambah/diedit admin."
+    },
+    "/ai_presets/{presetId}": {
+      "schema": { "$ref": "#/entities/AiPreset" },
+      "description": "Preset gaya visual Lensa Waktu."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Daftar admin terpercaya untuk lookup exists() pada rules."
+    }
+  }
+}

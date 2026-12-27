@@ -1,0 +1,713 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'fikriya90@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidRegency(kab) {
+      return kab is string && kab in [
+        'Kota Samarinda',
+        'Kota Balikpapan',
+        'Kota Bontang',
+        'Kab. Kutai Kartanegara',
+        'Kab. Kutai Timur',
+        'Kab. Kutai Barat',
+        'Kab. Berau',
+        'Kab. Paser',
+        'Kab. Penajam Paser Utara',
+        'Kab. Mahakam Ulu'
+      ];
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalHttpsUrl(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is string &&
+        data[key].size() <= maxLen &&
+        (data[key] == '' || data[key].matches('^https://.+'))
+      );
+    }
+
+    function isValidRecordedNumbers(nt) {
+      return nt is map &&
+        nt.keys().hasAll(['idRegnas', 'nomorSK', 'nomorInventaris', 'nomorLainnya']) &&
+        nt.keys().hasOnly(['idRegnas', 'nomorSK', 'nomorInventaris', 'nomorLainnya']) &&
+        nt.idRegnas is string && nt.idRegnas.size() <= 120 &&
+        nt.nomorSK is string && nt.nomorSK.size() <= 200 &&
+        nt.nomorInventaris is string && nt.nomorInventaris.size() <= 120 &&
+        nt.nomorLainnya is string && nt.nomorLainnya.size() <= 120;
+    }
+
+    function isValidDetailFields(kd) {
+      return kd is map &&
+        kd.keys().hasAll([
+          'jenisObjek', 'statusHukum', 'peringkatPenetapan', 'kabKota',
+          'kecamatan', 'desaKelurahan', 'lokasiAlamat', 'periodisasi',
+          'bahanMaterial', 'dimensiUkuran', 'jumlahKoleksiWadah',
+          'kondisiFisik', 'statusPengelolaan', 'ancamanFisik', 'catatanKeterangan'
+        ]) &&
+        kd.keys().hasOnly([
+          'jenisObjek', 'statusHukum', 'peringkatPenetapan', 'kabKota',
+          'kecamatan', 'desaKelurahan', 'lokasiAlamat', 'periodisasi',
+          'bahanMaterial', 'dimensiUkuran', 'jumlahKoleksiWadah',
+          'kondisiFisik', 'statusPengelolaan', 'ancamanFisik', 'catatanKeterangan'
+        ]) &&
+        kd.jenisObjek is string && kd.jenisObjek in ['Benda', 'Bangunan', 'Struktur', 'Situs', 'Kawasan'] &&
+        kd.statusHukum is string && kd.statusHukum in ['Cagar Budaya', 'ODCB'] &&
+        kd.peringkatPenetapan is string && kd.peringkatPenetapan in ['', 'Nasional', 'Provinsi', 'Kabupaten/Kota'] &&
+        isValidRegency(kd.kabKota) &&
+        kd.kecamatan is string && kd.kecamatan.size() <= 120 &&
+        kd.desaKelurahan is string && kd.desaKelurahan.size() <= 120 &&
+        kd.lokasiAlamat is string && kd.lokasiAlamat.size() <= 300 &&
+        kd.periodisasi is string && kd.periodisasi.size() <= 160 &&
+        kd.bahanMaterial is string && kd.bahanMaterial.size() <= 400 &&
+        kd.dimensiUkuran is string && kd.dimensiUkuran.size() <= 200 &&
+        kd.jumlahKoleksiWadah is string && kd.jumlahKoleksiWadah.size() <= 200 &&
+        kd.kondisiFisik is string && kd.kondisiFisik.size() <= 400 &&
+        kd.statusPengelolaan is string && kd.statusPengelolaan.size() <= 200 &&
+        kd.ancamanFisik is string && kd.ancamanFisik.size() <= 600 &&
+        kd.catatanKeterangan is string && kd.catatanKeterangan.size() <= 1000;
+    }
+
+    function isValidFotoList(listData) {
+      return listData is list && listData.size() <= 10 && (
+        listData.size() == 0 || (
+          listData[0] is map &&
+          listData[0].keys().hasAll(['id', 'src', 'caption', 'sumberFoto', 'kredit', 'tanggalFoto', 'isPrimary']) &&
+          listData[0].keys().hasOnly(['id', 'src', 'caption', 'sumberFoto', 'kredit', 'tanggalFoto', 'isPrimary']) &&
+          listData[0].id is string && listData[0].id.size() <= 128 &&
+          listData[0].src is string && listData[0].src.size() <= 800 &&
+          listData[0].src.matches('^https://.+') &&
+          listData[0].caption is string && listData[0].caption.size() <= 300 &&
+          listData[0].sumberFoto is string && listData[0].sumberFoto.size() <= 200 &&
+          listData[0].kredit is string && listData[0].kredit.size() <= 200 &&
+          listData[0].tanggalFoto is string && listData[0].tanggalFoto.size() <= 40 &&
+          listData[0].isPrimary is bool
+        )
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidPublicHeritage(data) {
+      return data is map &&
+        data.id is string && isValidId(data.id) &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 240 &&
+        isValidRecordedNumbers(data.nomorTercatat) &&
+        isValidFotoList(data.fotoUrls) &&
+        data.deskripsi is string && data.deskripsi.size() <= 6000 &&
+        isValidDetailFields(data.keteranganDetail) &&
+        data.sumberDokumen is string && data.sumberDokumen.size() <= 400 &&
+        (!('tahunSumber' in data) || data.tahunSumber == null || (data.tahunSumber is int && data.tahunSumber >= 1800 && data.tahunSumber <= 2100)) &&
+        isOptionalString(data, 'sumberHalaman', 80) &&
+        isOptionalString(data, 'catatanStatusData', 1500) &&
+        data.verificationStatus is string && data.verificationStatus in ['rujukan_dokumen_2020', 'terverifikasi_terkini', 'input_admin'] &&
+        isOptionalString(data, 'etikaKunjungan', 1200) &&
+        (!('lat' in data) || data.lat == null || (data.lat is number && data.lat >= -5 && data.lat <= 5)) &&
+        (!('lng' in data) || data.lng == null || (data.lng is number && data.lng >= 113 && data.lng <= 120)) &&
+        data.mapVisibility is string && data.mapVisibility in ['publik_presisi', 'terkabur_ketat'] &&
+        (!('radiusKaburKm' in data) || data.radiusKaburKm == null || (data.radiusKaburKm is number && data.radiusKaburKm >= 0 && data.radiusKaburKm <= 100)) &&
+        isOptionalString(data, 'mapsUrl', 500) &&
+        data.rawanPenjarahan is bool &&
+        data.izinkanLensaAi is bool &&
+        isOptionalString(data, 'eraAcuanAi', 160) &&
+        isOptionalString(data, 'promptAtmosferAi', 500) &&
+        data.featuredHome is bool &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (
+          (
+            data.keteranganDetail.statusHukum != 'ODCB' &&
+            data.rawanPenjarahan == false &&
+            data.mapVisibility == 'publik_presisi'
+          ) || (
+            data.mapVisibility == 'terkabur_ketat' &&
+            (!('lat' in data) || data.lat == null) &&
+            (!('lng' in data) || data.lng == null) &&
+            (!('mapsUrl' in data) || data.mapsUrl == '')
+          )
+        );
+    }
+
+    function isValidAdminHeritagePrivate(data) {
+      return data is map &&
+        data.heritageId is string && isValidId(data.heritageId) &&
+        (!('lat' in data) || data.lat == null || (data.lat is number && data.lat >= -5 && data.lat <= 5)) &&
+        (!('lng' in data) || data.lng == null || (data.lng is number && data.lng >= 113 && data.lng <= 120)) &&
+        isOptionalString(data, 'mapsUrl', 500) &&
+        isOptionalString(data, 'catatanInternal', 2000) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidArticle(data) {
+      return data is map &&
+        data.id is string && isValidId(data.id) &&
+        data.judul is string && data.judul.size() >= 1 && data.judul.size() <= 240 &&
+        data.kategori is string && data.kategori in ['Metodologi', 'Kerja Lapangan', 'Catatan Arsip', 'Temuan ODCB', 'Konservasi'] &&
+        data.ringkasan is string && data.ringkasan.size() <= 600 &&
+        data.isi is string && data.isi.size() <= 12000 &&
+        data.tanggal is string && data.tanggal.size() == 10 && data.tanggal.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!('kabKota' in data) || data.kabKota == '' || isValidRegency(data.kabKota)) &&
+        isOptionalString(data, 'relatedHeritageId', 128) &&
+        isOptionalString(data, 'sumberDokumen', 400) &&
+        isOptionalHttpsUrl(data, 'coverImageUrl', 800) &&
+        data.statusPublikasi is string && data.statusPublikasi in ['Publikasi', 'Draf'] &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data is map &&
+        isOptionalString(data, 'siteName', 120) &&
+        isOptionalString(data, 'siteTagline', 160) &&
+        isOptionalHttpsUrl(data, 'siteLogoUrl', 800) &&
+        isOptionalString(data, 'siteLogoAlt', 160) &&
+        data.heroLabel is string && data.heroLabel.size() <= 160 &&
+        data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 240 &&
+        data.heroSubtitle is string && data.heroSubtitle.size() <= 600 &&
+        isOptionalString(data, 'heroCtaPrimary', 80) &&
+        isOptionalString(data, 'heroCtaSecondary', 100) &&
+        isOptionalHttpsUrl(data, 'heroImageUrl', 800) &&
+        isOptionalString(data, 'heroImageCaption', 240) &&
+        isOptionalString(data, 'heroImageCredit', 200) &&
+        isOptionalString(data, 'homeFeaturedLabel', 120) &&
+        isOptionalString(data, 'homeFeaturedTitle', 160) &&
+        isOptionalString(data, 'homeCategoriesLabel', 120) &&
+        isOptionalString(data, 'homeCategoriesTitle', 160) &&
+        isOptionalString(data, 'homeCategoriesDesc', 400) &&
+        isOptionalString(data, 'homeLabTitle', 160) &&
+        isOptionalString(data, 'homeLabDesc', 500) &&
+        isOptionalString(data, 'homeLensTitle', 160) &&
+        isOptionalString(data, 'homeLensDesc', 500) &&
+        isOptionalString(data, 'homeNewsLabel', 120) &&
+        isOptionalString(data, 'homeNewsTitle', 160) &&
+        isOptionalString(data, 'homeSupportTitle', 160) &&
+        isOptionalString(data, 'homeSupportDesc', 300) &&
+        isOptionalString(data, 'closingBannerLabel', 120) &&
+        isOptionalString(data, 'closingBannerTitle', 240) &&
+        isOptionalString(data, 'closingBannerDesc', 500) &&
+        isOptionalHttpsUrl(data, 'bannerClosingUrl', 800) &&
+        isOptionalHttpsUrl(data, 'bannerLabUrl', 800) &&
+        isOptionalHttpsUrl(data, 'bannerAiLensUrl', 800) &&
+        isOptionalHttpsUrl(data, 'bannerAboutUrl', 800) &&
+        isOptionalHttpsUrl(data, 'bannerAduanUrl', 800) &&
+        isOptionalHttpsUrl(data, 'bannerDonasiUrl', 800) &&
+        isOptionalHttpsUrl(data, 'categoryImgBenda', 800) &&
+        isOptionalHttpsUrl(data, 'categoryImgBangunan', 800) &&
+        isOptionalHttpsUrl(data, 'categoryImgStruktur', 800) &&
+        isOptionalHttpsUrl(data, 'categoryImgSitus', 800) &&
+        isOptionalHttpsUrl(data, 'categoryImgKawasan', 800) &&
+        isOptionalString(data, 'indexPageLabel', 160) &&
+        isOptionalString(data, 'indexPageTitle', 200) &&
+        isOptionalString(data, 'newsPageLabel', 160) &&
+        isOptionalString(data, 'newsPageTitle', 200) &&
+        isOptionalString(data, 'labPageLabel', 160) &&
+        isOptionalString(data, 'labPageTitle', 200) &&
+        isOptionalString(data, 'labPageDesc', 600) &&
+        isOptionalString(data, 'aiLensLabel', 160) &&
+        isOptionalString(data, 'aiLensTitle', 200) &&
+        isOptionalString(data, 'aiLensDesc', 600) &&
+        isOptionalString(data, 'reportPageLabel', 160) &&
+        isOptionalString(data, 'reportPageTitle', 200) &&
+        isOptionalString(data, 'aboutPageLabel', 160) &&
+        isOptionalString(data, 'aboutPageTitle', 200) &&
+        isOptionalString(data, 'aboutPageLead', 800) &&
+        isOptionalString(data, 'aboutPurposeTitle', 160) &&
+        isOptionalString(data, 'aboutPurposeP1', 800) &&
+        isOptionalString(data, 'aboutPurposeP2', 800) &&
+        isOptionalString(data, 'aboutFeaturesTitle', 160) &&
+        isOptionalString(data, 'aboutParticipationTitle', 160) &&
+        isOptionalString(data, 'aboutAduanCardTitle', 160) &&
+        isOptionalString(data, 'aboutAduanCardDesc', 600) &&
+        isOptionalString(data, 'aboutDonasiCardTitle', 160) &&
+        isOptionalString(data, 'aboutDonasiCardDesc', 600) &&
+        data.aboutText is string && data.aboutText.size() <= 1200 &&
+        isOptionalString(data, 'contactInfo', 300) &&
+        data.footerNote is string && data.footerNote.size() <= 400 &&
+        isOptionalString(data, 'footerCredit', 400) &&
+        isOptionalString(data, 'reportIntroText', 600) &&
+        isOptionalString(data, 'donationPageLabel', 160) &&
+        isOptionalString(data, 'donationTitle', 200) &&
+        isOptionalString(data, 'donationDescription', 1000) &&
+        isOptionalString(data, 'donationBankName', 120) &&
+        isOptionalString(data, 'donationAccountNumber', 80) &&
+        isOptionalString(data, 'donationAccountHolder', 160) &&
+        isOptionalHttpsUrl(data, 'donationQrisUrl', 800) &&
+        isOptionalString(data, 'donationContactNote', 600) &&
+        data.enableAiLensTab is bool &&
+        data.enableLabTab is bool &&
+        (!('enableDonationTab' in data) || data.enableDonationTab is bool) &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCitizenReport(data) {
+      return data is map &&
+        data.id is string && isValidId(data.id) &&
+        data.ticketNumber is string && data.ticketNumber.size() >= 4 && data.ticketNumber.size() <= 40 &&
+        data.kategoriAduan is string && data.kategoriAduan in ['Temuan ODCB', 'Kerusakan Fisik', 'Vandalisme / Ancaman', 'Koreksi Data Arsip', 'Lainnya'] &&
+        data.namaObjek is string && data.namaObjek.size() >= 1 && data.namaObjek.size() <= 200 &&
+        isValidRegency(data.kabKota) &&
+        isOptionalString(data, 'lokasiUmum', 300) &&
+        data.urgensi is string && data.urgensi in ['Rendah', 'Sedang', 'Tinggi'] &&
+        data.uraian is string && data.uraian.size() >= 1 && data.uraian.size() <= 3000 &&
+        isOptionalHttpsUrl(data, 'buktiUrl', 800) &&
+        data.isAnonim is bool &&
+        isOptionalString(data, 'pelaporNama', 120) &&
+        isOptionalString(data, 'pelaporEmail', 160) &&
+        // True anonymity enforcement: when anonymous, reporter name & email MUST be blank
+        (!data.isAnonim || (
+          (!('pelaporNama' in data) || data.pelaporNama == '') &&
+          (!('pelaporEmail' in data) || data.pelaporEmail == '')
+        )) &&
+        data.status is string && data.status in ['Baru', 'Ditinjau', 'Ditindaklanjuti', 'Selesai'] &&
+        isOptionalString(data, 'catatanAdmin', 1500) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDonation(data) {
+      return data is map &&
+        data.id is string && isValidId(data.id) &&
+        data.nominal is number && data.nominal >= 1000 && data.nominal <= 1000000000 &&
+        data.metode is string && data.metode in ['Transfer Bank', 'QRIS', 'E-Wallet', 'Lainnya'] &&
+        isOptionalString(data, 'namaDonatur', 120) &&
+        data.isAnonim is bool &&
+        (!data.isAnonim || !('namaDonatur' in data) || data.namaDonatur == '' || data.namaDonatur == 'Anonim') &&
+        isOptionalString(data, 'pesan', 800) &&
+        isOptionalHttpsUrl(data, 'buktiUrl', 800) &&
+        data.status is string && data.status in ['Menunggu Verifikasi', 'Terverifikasi', 'Ditolak'] &&
+        isOptionalString(data, 'catatanAdmin', 800) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudyMaterial(data) {
+      return data is map &&
+        data.id is string && isValidId(data.id) &&
+        isOptionalString(data, 'kode', 40) &&
+        data.judul is string && data.judul.size() >= 1 && data.judul.size() <= 240 &&
+        data.kategori is string && data.kategori in ['Material & Pelapukan', 'Arsitektur & Struktur', 'Epigrafi & Batu', 'Spasial & Etika', 'Konservasi Umum'] &&
+        data.ringkasan is string && data.ringkasan.size() <= 600 &&
+        data.isi is string && data.isi.size() <= 12000 &&
+        isOptionalString(data, 'sumber', 400) &&
+        data.statusPublikasi is string && data.statusPublikasi in ['Publikasi', 'Draf'] &&
+        data.urutan is number && data.urutan >= 0 && data.urutan <= 9999 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAiPreset(data) {
+      return data is map &&
+        data.id is string && isValidId(data.id) &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120 &&
+        data.family is string && data.family in ['foto_jadul', 'karikatur_editorial'] &&
+        isOptionalString(data, 'eraLabel', 100) &&
+        isOptionalString(data, 'deskripsi', 400) &&
+        isOptionalString(data, 'promptInstruksi', 800) &&
+        data.toneFilter is string && data.toneFilter in ['sepia', 'analog70', 'monokrom', 'karikatur_warna', 'etsa', 'cat_air'] &&
+        data.aktif is bool &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data is map &&
+        data.uid is string && isValidId(data.uid) &&
+        isOptionalString(data, 'note', 200) &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Health check read-only ---
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // --- Trusted Admin Roster ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(userId) &&
+        isValidAdminUser(incoming()) &&
+        incoming().keys().hasAll(['uid', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'note', 'createdAt']) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(userId) &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['note']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Public Heritages ---
+    match /public_heritages/{heritageId} {
+      allow get: if isValidId(heritageId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(heritageId) &&
+        isValidPublicHeritage(incoming()) &&
+        incoming().keys().hasAll([
+          'id', 'nama', 'nomorTercatat', 'fotoUrls', 'deskripsi', 'keteranganDetail',
+          'sumberDokumen', 'verificationStatus', 'mapVisibility', 'rawanPenjarahan',
+          'izinkanLensaAi', 'featuredHome', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'id', 'nama', 'nomorTercatat', 'fotoUrls', 'deskripsi', 'keteranganDetail',
+          'sumberDokumen', 'tahunSumber', 'sumberHalaman', 'catatanStatusData',
+          'verificationStatus', 'etikaKunjungan', 'lat', 'lng', 'mapVisibility',
+          'radiusKaburKm', 'mapsUrl', 'rawanPenjarahan', 'izinkanLensaAi',
+          'eraAcuanAi', 'promptAtmosferAi', 'featuredHome', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().id == heritageId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(heritageId) &&
+        isValidPublicHeritage(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nama', 'nomorTercatat', 'fotoUrls', 'deskripsi', 'keteranganDetail',
+          'sumberDokumen', 'tahunSumber', 'sumberHalaman', 'catatanStatusData',
+          'verificationStatus', 'etikaKunjungan', 'lat', 'lng', 'mapVisibility',
+          'radiusKaburKm', 'mapsUrl', 'rawanPenjarahan', 'izinkanLensaAi',
+          'eraAcuanAi', 'promptAtmosferAi', 'featuredHome', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(heritageId);
+    }
+
+    // --- Admin Private Coordinates ---
+    match /admin_heritages_private/{heritageId} {
+      allow get: if isAdmin() && isValidId(heritageId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(heritageId) &&
+        isValidAdminHeritagePrivate(incoming()) &&
+        incoming().keys().hasAll(['heritageId', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['heritageId', 'lat', 'lng', 'mapsUrl', 'catatanInternal', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().heritageId == heritageId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(heritageId) &&
+        isValidAdminHeritagePrivate(incoming()) &&
+        incoming().heritageId == existing().heritageId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'mapsUrl', 'catatanInternal', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(heritageId);
+    }
+
+    // --- Archive Articles & Notes ---
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId) && (
+        resource.data.statusPublikasi == 'Publikasi' || isAdmin()
+      );
+      allow list: if resource.data.statusPublikasi == 'Publikasi' || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(articleId) &&
+        isValidArticle(incoming()) &&
+        incoming().keys().hasAll([
+          'id', 'judul', 'kategori', 'ringkasan', 'isi', 'tanggal',
+          'statusPublikasi', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'id', 'judul', 'kategori', 'ringkasan', 'isi', 'tanggal', 'kabKota',
+          'relatedHeritageId', 'sumberDokumen', 'coverImageUrl', 'statusPublikasi',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().id == articleId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(articleId) &&
+        isValidArticle(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'judul', 'kategori', 'ringkasan', 'isi', 'tanggal', 'kabKota',
+          'relatedHeritageId', 'sumberDokumen', 'coverImageUrl', 'statusPublikasi', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(articleId);
+    }
+
+    // --- Global Site Settings (hero, about, footer, aduan intro, donation config) ---
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'global';
+      allow list: if false;
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'global' &&
+        isValidSiteSettings(incoming()) &&
+        incoming().keys().hasAll([
+          'heroLabel', 'heroTitle', 'heroSubtitle', 'aboutText',
+          'footerNote', 'enableAiLensTab', 'enableLabTab', 'updatedBy', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'siteName', 'siteTagline', 'siteLogoUrl', 'siteLogoAlt',
+          'heroLabel', 'heroTitle', 'heroSubtitle', 'heroCtaPrimary', 'heroCtaSecondary',
+          'heroImageUrl', 'heroImageCaption', 'heroImageCredit',
+          'homeFeaturedLabel', 'homeFeaturedTitle',
+          'homeCategoriesLabel', 'homeCategoriesTitle', 'homeCategoriesDesc',
+          'homeLabTitle', 'homeLabDesc', 'homeLensTitle', 'homeLensDesc',
+          'homeNewsLabel', 'homeNewsTitle', 'homeSupportTitle', 'homeSupportDesc',
+          'closingBannerLabel', 'closingBannerTitle', 'closingBannerDesc',
+          'bannerClosingUrl', 'bannerLabUrl', 'bannerAiLensUrl',
+          'bannerAboutUrl', 'bannerAduanUrl', 'bannerDonasiUrl',
+          'categoryImgBenda', 'categoryImgBangunan', 'categoryImgStruktur',
+          'categoryImgSitus', 'categoryImgKawasan',
+          'indexPageLabel', 'indexPageTitle',
+          'newsPageLabel', 'newsPageTitle',
+          'labPageLabel', 'labPageTitle', 'labPageDesc',
+          'aiLensLabel', 'aiLensTitle', 'aiLensDesc',
+          'reportPageLabel', 'reportPageTitle',
+          'aboutPageLabel', 'aboutPageTitle', 'aboutPageLead',
+          'aboutPurposeTitle', 'aboutPurposeP1', 'aboutPurposeP2',
+          'aboutFeaturesTitle', 'aboutParticipationTitle',
+          'aboutAduanCardTitle', 'aboutAduanCardDesc',
+          'aboutDonasiCardTitle', 'aboutDonasiCardDesc',
+          'aboutText', 'contactInfo', 'footerNote', 'footerCredit',
+          'reportIntroText', 'donationPageLabel', 'donationTitle', 'donationDescription',
+          'donationBankName', 'donationAccountNumber', 'donationAccountHolder',
+          'donationQrisUrl', 'donationContactNote', 'enableAiLensTab', 'enableLabTab',
+          'enableDonationTab', 'updatedBy', 'updatedAt'
+        ]) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'global' &&
+        isValidSiteSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteName', 'siteTagline', 'siteLogoUrl', 'siteLogoAlt',
+          'heroLabel', 'heroTitle', 'heroSubtitle', 'heroCtaPrimary', 'heroCtaSecondary',
+          'heroImageUrl', 'heroImageCaption', 'heroImageCredit',
+          'homeFeaturedLabel', 'homeFeaturedTitle',
+          'homeCategoriesLabel', 'homeCategoriesTitle', 'homeCategoriesDesc',
+          'homeLabTitle', 'homeLabDesc', 'homeLensTitle', 'homeLensDesc',
+          'homeNewsLabel', 'homeNewsTitle', 'homeSupportTitle', 'homeSupportDesc',
+          'closingBannerLabel', 'closingBannerTitle', 'closingBannerDesc',
+          'bannerClosingUrl', 'bannerLabUrl', 'bannerAiLensUrl',
+          'bannerAboutUrl', 'bannerAduanUrl', 'bannerDonasiUrl',
+          'categoryImgBenda', 'categoryImgBangunan', 'categoryImgStruktur',
+          'categoryImgSitus', 'categoryImgKawasan',
+          'indexPageLabel', 'indexPageTitle',
+          'newsPageLabel', 'newsPageTitle',
+          'labPageLabel', 'labPageTitle', 'labPageDesc',
+          'aiLensLabel', 'aiLensTitle', 'aiLensDesc',
+          'reportPageLabel', 'reportPageTitle',
+          'aboutPageLabel', 'aboutPageTitle', 'aboutPageLead',
+          'aboutPurposeTitle', 'aboutPurposeP1', 'aboutPurposeP2',
+          'aboutFeaturesTitle', 'aboutParticipationTitle',
+          'aboutAduanCardTitle', 'aboutAduanCardDesc',
+          'aboutDonasiCardTitle', 'aboutDonasiCardDesc',
+          'aboutText', 'contactInfo', 'footerNote', 'footerCredit',
+          'reportIntroText', 'donationPageLabel', 'donationTitle', 'donationDescription',
+          'donationBankName', 'donationAccountNumber', 'donationAccountHolder',
+          'donationQrisUrl', 'donationContactNote', 'enableAiLensTab', 'enableLabTab',
+          'enableDonationTab', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- Citizen Reports / Aduan (authenticated users, optional true anonymity) ---
+    match /citizen_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
+        resource.data.ownerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(reportId) &&
+        isValidCitizenReport(incoming()) &&
+        incoming().keys().hasAll([
+          'id', 'ticketNumber', 'kategoriAduan', 'namaObjek', 'kabKota',
+          'urgensi', 'uraian', 'isAnonim', 'status', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'id', 'ticketNumber', 'kategoriAduan', 'namaObjek', 'kabKota',
+          'lokasiUmum', 'urgensi', 'uraian', 'buktiUrl', 'isAnonim',
+          'pelaporNama', 'pelaporEmail', 'status', 'catatanAdmin',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().id == reportId &&
+        incoming().status == 'Baru' &&
+        (!('catatanAdmin' in incoming()) || incoming().catatanAdmin == '') &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId) &&
+        isValidCitizenReport(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ticketNumber == existing().ticketNumber &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'catatanAdmin', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // --- Donations / Donasi Pelestarian ---
+    match /donations/{donationId} {
+      allow get: if isValidId(donationId) && isSignedIn() && (
+        resource.data.ownerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(donationId) &&
+        isValidDonation(incoming()) &&
+        incoming().keys().hasAll([
+          'id', 'nominal', 'metode', 'isAnonim', 'status', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'id', 'nominal', 'metode', 'namaDonatur', 'isAnonim', 'pesan',
+          'buktiUrl', 'status', 'catatanAdmin', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().id == donationId &&
+        incoming().status == 'Menunggu Verifikasi' &&
+        (!('catatanAdmin' in incoming()) || incoming().catatanAdmin == '') &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(donationId) &&
+        isValidDonation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'catatanAdmin', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(donationId);
+    }
+
+    // --- Study Materials / Ruang Kajian (admin managed, readable by signed-in users & admin) ---
+    match /study_materials/{materialId} {
+      allow get: if isValidId(materialId) && (
+        (isSignedIn() && resource.data.statusPublikasi == 'Publikasi') || isAdmin()
+      );
+      allow list: if (isSignedIn() && resource.data.statusPublikasi == 'Publikasi') || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(materialId) &&
+        isValidStudyMaterial(incoming()) &&
+        incoming().keys().hasAll([
+          'id', 'judul', 'kategori', 'ringkasan', 'isi', 'statusPublikasi',
+          'urutan', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'id', 'kode', 'judul', 'kategori', 'ringkasan', 'isi', 'sumber',
+          'statusPublikasi', 'urutan', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().id == materialId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(materialId) &&
+        isValidStudyMaterial(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'kode', 'judul', 'kategori', 'ringkasan', 'isi', 'sumber',
+          'statusPublikasi', 'urutan', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(materialId);
+    }
+
+    // --- AI Presets / Lensa Waktu Presets ---
+    match /ai_presets/{presetId} {
+      allow get: if isValidId(presetId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(presetId) &&
+        isValidAiPreset(incoming()) &&
+        incoming().keys().hasAll([
+          'id', 'nama', 'family', 'toneFilter', 'aktif', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'id', 'nama', 'family', 'eraLabel', 'deskripsi', 'promptInstruksi',
+          'toneFilter', 'aktif', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().id == presetId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(presetId) &&
+        isValidAiPreset(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nama', 'family', 'eraLabel', 'deskripsi', 'promptInstruksi',
+          'toneFilter', 'aktif', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(presetId);
+    }
+  }
+}
